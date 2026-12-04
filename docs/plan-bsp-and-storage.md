@@ -131,7 +131,7 @@ append. On load, missing trailing parameters take their defaults.
   new ones. Use the packet-handler overload that receives the device index
   /user pointer; give each device its own `MidiQueue` (SPSC: one producer per
   queue) added to the synth at init. Handle removal per device.
-- No MIDI output to the BSP. Pad lights are out of scope.
+- Clock, start, continue, stop, and song position are forwarded to the other USB MIDI devices. Pad lights are out of scope.
 - Test: Octatrack interface + BSP both plugged in, both drive the synth (BSP
   in its default mode sending notes on some channel is enough).
 

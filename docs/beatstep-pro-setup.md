@@ -163,6 +163,28 @@ The synth's mapping constants are then set to match.
 
 ## Working with the Octatrack
 
+The norns keeps the Octatrack and the BeatStep Pro in time. It copies MIDI
+clock, start, continue, stop, and song position from the device that is
+sending them out to the other USB MIDI devices. Plug the Octatrack's MIDI out
+into the USB interface, and the BeatStep Pro in over USB. Press play on the
+Octatrack.
+
+On the Octatrack, turn clock send and transport send on (**PROJECT > MIDI >
+SYNC**). In Arturia MIDI Control Center, under the BeatStep Pro device
+settings, set the sync source to **USB**. The sequencers keep running when
+you switch the BeatStep Pro to Control Mode, so the knobs on channel 16 still
+edit the screen while a sequence plays.
+
+Give the BeatStep Pro sequencers channels the Octatrack is not using.
+Sequencer 1 on channel 9, sequencer 2 on channel 10, and the drums on channel
+11 leaves 1-8 for the Octatrack. The drum sequencer is one channel with a
+note per pad. MIDI note 60 is the center pitch for the pitched drums (C3 in
+MIDI Control Center, C4 on the Octatrack). An EFM kick ignores the note.
+
+If both devices send clock, the norns stays with whichever started, until
+that one has been silent for about half a second. Leave the BeatStep Pro on
+USB sync so it follows the Octatrack instead of sending its own clock.
+
 The Octatrack does not receive CC values back into its MIDI track CTRL pages.
 It keeps its own value for each of its 10 assigned CCs and sends it when it
 plays (and when a p-locked step ends), overriding what you set on the BSP for

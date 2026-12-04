@@ -1,0 +1,217 @@
+# Drumbox handover
+
+This is the map of the repository: what the instrument is, how the code is split, and the rules a later change has to keep. Controller button assignments live in [beatstep-pro-setup.md](beatstep-pro-setup.md). [plan-bsp-and-storage.md](plan-bsp-and-storage.md) is the original build plan; the code has moved past it.
+
+GitHub: https://github.com/ole-nessie/Norns-mod
+
+`bsp-and-storage` is the branch to build. `main` (commit "Snapshot the working kick and SID synth") is the last known-good image from before the BeatStep Pro, the extra machines, and storage. Its card image, if you still have it, is `backups/kernel8-sid-kick.img`.
+
+## What it is
+
+Fifteen machines, one per MIDI channel. Channel 16 is the BeatStep Pro control surface and cannot hold a machine. The Pi renders audio on the norns shield codec. The Octatrack is the sequencer. The BeatStep Pro is the hands-on editor, and its own sequencers can play spare channels. The norns copies MIDI clock and transport from whichever device is sending them to the other USB MIDI devices, so the BeatStep Pro can follow the Octatrack with no cable between the two boxes.
+
+The synth is a sound module. It follows notes and control-change messages. It does not follow MIDI clock itself, and delay time is a parameter in milliseconds.
+
+## Repository map
+
+| Path | Role |
+|---|---|
+| `src/core/` | Engine, machines, MIDI, presets, screen model. No C++ standard library. |
+| `src/pi/` | Circle kernel: USB, DIN in, codec, OLED, keys, SD card. |
+| `src/desktop/` | macOS/Linux simulator: miniaudio, RtMidi, terminal OLED. |
+| `src/pi/Makefile` | Bare-metal build. Objects are compiled next to the sources. |
+| `CMakeLists.txt` | Desktop build. |
+| `scripts/setup-pi.sh` | Downloads Circle Step51.1.1, the Arm GNU toolchain 15.2.rel1, and the Pi boot files into `pi-deps/`. |
+| `scripts/build-pi.sh` | Builds `kernel8.img` and collects `dist/sdcard/`. |
+| `third_party/glcdfont.h` | 5x7 font for the OLED. |
+| `docs/beatstep-pro-setup.md` | Arturia MIDI Control Center template, and how the Octatrack sits next to it. |
+
+`pi-deps/`, `build/`, and `dist/` are gitignored. Run `scripts/setup-pi.sh` on a fresh checkout before the Pi build.
+
+## Build and run
+
+Desktop, from the repo root:
+
+```sh
+cmake -S . -B build && cmake --build build
+./build/drumbox
+./build/drumbox --list
+./build/drumbox --monitor
+./build/drumbox --midi "BeatStep"
+./build/drumbox --no-display
+```
+
+`--monitor` prints notes and controllers, plus start, stop, continue, and song position. Clock bytes are forwarded and not printed.
+
+Pi:
+
+```sh
+scripts/setup-pi.sh    # once
+scripts/build-pi.sh
+```
+
+Copy the contents of `dist/sdcard/` to the FAT boot partition of the norns card. `config.txt` forces 64-bit mode and `kernel8.img`. Files the synth writes (`SD:/drumbox/`) live on that same partition. A failed SD mount still boots; saves then fail and the screen says the card is missing.
+
+Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ. Leave that in place. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz, and MIDI notes are applied at the start of each chunk.
+
+## Hardware
+
+Raspberry Pi 3 and the norns shield.
+
+- Codec CS4270, I2C address `0x48`, reset on GPIO17 active low. Its 12.288 MHz crystal is the I2S master. The Pi I2S peripheral runs as a slave at 48 kHz. See `src/pi/cs4270.h`.
+- OLED NHD-2.7-12864WDW3, SSD1322, SPI0 chip-select 0, D/C on GPIO5, reset on GPIO6. The frame is 128×64 with 16 grey levels. See `src/pi/ssd1322.h` and `src/core/ui/canvas.h`.
+- Encoders: E1 GPIO 4/27, E2 GPIO 24/23, E3 GPIO 12/25. Keys, active low: K1 GPIO 22, K2 GPIO 26, K3 GPIO 13. See `src/pi/panel.h`.
+- DIN MIDI in is the UART on GPIO15 at 31250 baud. There is no DIN MIDI out.
+- USB is the host. Up to four class-compliant MIDI devices (`umidi1` … `umidi4`). The Octatrack arrives through a USB MIDI interface. The BeatStep Pro plugs in on its own cable.
+
+Startup blinks the green LED if a stage fails. The blink count is the stage number in `CKernel::Stage`: system, display, I2C, USB, codec, audio.
+
+## Threads and the core language
+
+`src/core/` is compiled into the bare-metal kernel. It may use C headers, libm, and `__atomic` builtins. It must not use the C++ standard library, exceptions, or RTTI.
+
+`Synth::process` runs in the audio IRQ on the Pi (and in the audio callback on the desktop). It is the only place that changes voices, parameters, the focused channel, and the mix. The main loop, the file loader, and the panel post `SynthCommand` values through `Synth::post`. Before audio starts, `Synth::perform` applies the same commands directly.
+
+Each MIDI source has its own `MidiQueue` (`src/core/midi.h`). The queue is single-producer, single-consumer. The USB handler for one device is that queue's producer. The audio callback is the consumer. Do not push into a queue from two places.
+
+The screen reads `VoiceView` atomics. It does not call `Voice::setParam`.
+
+USB MIDI sends wait for the host controller to finish. The receive handler already is that completion, so a send from inside it never returns. Clock forwarding therefore queues the bytes and `CKernel::forwardSync` sends them from the main loop. Keep it that way.
+
+## Machines
+
+One `MachinePool` builds every machine for every channel before audio starts. A channel swap is a pointer change, not an allocation. Kinds and file codes are in `src/core/machines.h`.
+
+| Screen name | File code | Kind | Pages | Notes |
+|---|---|---|---|---|
+| EFM DR | `EFMD` | `kMachineEfmDrum` | 1 | Pitched around MIDI note 60. Note-off is ignored. |
+| SID | `SID` | `kMachineSid` | 3 (SYN, AMP, FILT) | Monophonic. Note length is the gate. |
+| METAL | `METL` | `kMachineMetal` | 1 | Pitched around note 60. Note-off is ignored. |
+| 808 | `A808` | `kMachine808` | 1 | Pitched around note 60. Note-off is ignored. |
+| FM | `FM2` | `kMachineFm` | 2 (SYN, ENV) | Six voices. |
+| FM4 | `FM4` | `kMachineFm4` | 2 (SYN, ENV) | Four operators, six voices. |
+| 303 | `A303` | `kMachine303` | 1 | Monophonic. Overlapping notes slide when SLID is above zero. |
+| CHORD | `CHRD` | `kMachineChord` | 1 | The note is the root. Four held chords. |
+| EMPTY | | `kMachineNone` | | The channel is silent. |
+
+`EFM BD` (`EFMBD`, `src/core/efm_kick.*`) is still in the pool. The machine menu and BeatStep Pro encoder 5 do not list it. They offer EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty. The menu order is `kMachineChoices` in `src/core/ui/console.cpp`.
+
+Parameters are pages of eight, matching an Elektron page (`kParamsPerPage` in `src/core/voice.h`). SID has 24 parameters, FM and FM4 have 16, and the others have 8. A later edit of an existing machine appends parameters. Reordering or inserting changes the meaning of saved kits.
+
+On a fresh boot, before the autosave loads, channel 1 is EFM DR and channel 2 is SID. A valid autosave replaces that.
+
+Velocity scales every machine. EFM BD ignores the note number. EFM DR, 808, and METAL add the note as semitones around 60, on top of their tune parameter. Drums finish the hit when the note ends. SID, FM, FM4, 303, and CHORD use note-off as the release. CC 120 and CC 123, on channel 16 or on any machine channel, release every held note. Delay, reverb, chorus, and drive tails keep going.
+
+## MIDI
+
+Channel messages on 1–15 go to that channel's machine. Channel 16 is parsed in `src/core/controller.cpp` and never reaches a voice.
+
+Voice parameters start at CC 16 (`kFirstParamCc` in `src/core/synth.h`):
+
+| Page | CC numbers |
+|---|---|
+| 1 | 16–23 |
+| 2 | 24–31 |
+| 3 | 32–39 |
+
+The index is `CC - 16`. A CC outside that machine's parameter count is ignored. The channel strip (delay, reverb, chorus, drive, volume) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
+
+Program change and pitch bend are ignored. The Octatrack's bank select must stay off: bank LSB is CC 32, which is the SID filter base.
+
+A CC on a machine channel also focuses that channel and opens the page that holds the parameter. Notes do not change focus.
+
+BeatStep Pro Control Mode, all of it on channel 16, Relative #1:
+
+| Control | Message | Effect |
+|---|---|---|
+| Encoders 1–4 | CC 1–4 | Slots 1–4 of the OLED page |
+| Encoder 5 | CC 5 | Machine on the focused channel |
+| Encoder 6 | CC 6 | Kit on the focused channel |
+| Encoders 9–12 | CC 9–12 | Slots 5–8 |
+| Number buttons 1–15 | notes 52–66 | Focus that channel |
+| Number button 16 | note 67 | Panic |
+| Top pads 1–4 | notes 36–39 | Master delay, reverb, chorus, drive |
+| Bottom pads 1–3 | notes 44–46 | Machine pages |
+| Bottom pad 4 | note 47 | MIX on every machine |
+| Bottom pad 8 | note 51 | Audition the focused machine |
+
+Relative #1 means 64 is no change, 65 is +1, 63 is −1. The constant is `kRelativeEncoding`. The full Arturia template, including the note names Arturia shows an octave away from the Octatrack, is in the setup doc.
+
+The Octatrack has ten CC slots per MIDI track and does not read values back. Its stored value is sent on every trig and again when a p-lock ends, so it overwrites a BeatStep Pro edit of the same CC. Assign the ten CCs you want to lock. Leave the rest unassigned so the BeatStep Pro keeps them. Set the ten knobs to the values already on the OLED before pressing play.
+
+A practical split, with the Octatrack on channels 1–8:
+
+| Source | Channel | Role |
+|---|---|---|
+| Octatrack tracks 1–8 | 1–8 | The kit |
+| BeatStep Pro sequencer 1 | 9 | 303, SID, or FM |
+| BeatStep Pro sequencer 2 | 10 | Chord or FM4 |
+| BeatStep Pro drums | 11 | One drum machine |
+| Control Mode | 16 | Knobs and pads |
+
+The BeatStep Pro drum sequencer is one channel and one note per pad. Note 60 is the center for EFM DR, 808, and METAL. The Octatrack shows that note as C4. Arturia shows it as C3.
+
+### Clock
+
+`src/core/midi_sync.h` decides which device is the clock master. The forwarded messages are clock (`F8`), start (`FA`), continue (`FB`), stop (`FC`), and song position (`F2`). Active sensing is dropped.
+
+The first device to send one of those becomes the master. Another device is ignored until the master has been silent for 500 ms, so a BeatStep Pro that echoes clock cannot take over while the Octatrack is playing. On the Pi the USB handler only enqueues the bytes; the main loop calls `SendPlainMIDI` on cable 0 of every other USB device. DIN input is forwarded the same way. On the desktop, RtMidi outputs that match the open inputs get the same bytes, plus a virtual port named `drumbox`.
+
+Set the Octatrack clock send and transport send on, and set the BeatStep Pro sync source to USB. Press play on the Octatrack. The BeatStep Pro sequencers keep running in Control Mode.
+
+## Panel and the simulator keyboard
+
+On the play screen:
+
+| Control | Action |
+|---|---|
+| K1 | Open the menu. Press again to leave. |
+| K2 / K3 | Previous / next parameter slot |
+| E1 | Focused channel |
+| E2 | Page |
+| E3 | Value of the highlighted slot |
+
+The menu is SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX. E2 moves the highlight. K3 confirms. K2 goes back. FX jumps to the master delay page. Save screens use E1 for the slot, E2 for the name cursor, and E3 for the character.
+
+Simulator keys, same events:
+
+| Key | Control |
+|---|---|
+| m, 9, 0 | K1, K2, K3 |
+| `[` `]` | E1 |
+| `;` `'` | E2 |
+| `,` `.` | E3 |
+| q | Quit |
+
+The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject notes and CCs on the focused channel so the engine can be tried with no hardware. Space plays note 36. `a`–`k` play a keyboard from note 48. `1`–`8` pick a slot, `-` and `=` change it, `p` changes page, `c` swaps between the first two channels.
+
+## Storage
+
+`Storage` (`src/core/storage.h`) is a file name in and out. `SdStorage` puts files in `SD:/drumbox/`. `FileStorage` puts them in `~/.drumbox/`.
+
+| File | Contents |
+|---|---|
+| `state_a.bin`, `state_b.bin` | Autosave of all 15 channels and the master effects. The newer file whose CRC matches is loaded at boot. |
+| `set_01.bin` … `set_16.bin` | Named sets. |
+| `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. |
+
+Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
+
+The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four mix bytes still load. Missing trailing parameters take the machine defaults.
+
+Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
+
+## Changing the code
+
+- Add a machine by implementing `Voice`, giving it a stable kind and an 8-character file code, putting one instance per channel in `MachinePool`, and appending it to `kMachineChoices`. Append its parameters; do not reuse an old code.
+- Keep UI edits on the `Synth::post` path once audio is running.
+- Give each new MIDI source its own queue.
+- Leave channel 16 as `kControllerChannel`.
+- Forward clock from the main loop, or from the desktop MIDI callback. Do not call `SendPlainMIDI` from `usbMidiPacket`.
+- Pad LEDs can flash with the SysEx in the setup doc (`F0 00 20 6B 7F 42 02 00 10 <pad> <value> F7`). Refreshing it only repeats the flash. Steady lights are out of scope, and the synth does not send that SysEx.
+
+## Limits worth knowing
+
+The clock path adds the main-loop delay, including the OLED transfer every 33 ms, on top of USB. It is tight enough for the sequencers and it is not sample-accurate. The norns does not generate clock of its own.
+
+Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, and clock path were built and the kernel image was produced; treat a pass on the norns itself as still the thing to confirm after copying `dist/sdcard/` to the card.

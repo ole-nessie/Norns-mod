@@ -22,6 +22,7 @@
 #include "drumbox_sound.h"
 #include "machines.h"
 #include "midi.h"
+#include "midi_sync.h"
 #include "panel.h"
 #include "sd_storage.h"
 #include "ssd1322.h"
@@ -46,7 +47,11 @@ private:
     void enterStage(Stage stage);
 
     void attachUsbMidi();
-    void pollSerialMidi();
+    void pollSerialMidi(unsigned nowMs);
+    // USB clock is queued in the receive handler and sent from here. Sending
+    // from the handler would wait inside the USB completion and never finish.
+    void forwardSync(unsigned nowMs);
+    void offerSync(unsigned source, const SyncEvent& event, unsigned nowMs);
     void showMessage(const char* line1, const char* line2);
 
     static void usbMidiPacket(unsigned cable, u8* packet, unsigned length, unsigned device,
@@ -82,9 +87,14 @@ private:
     DrumboxSound* sound_ = nullptr;
 
     static constexpr int kUsbMidiPorts = 4;
+    static constexpr unsigned kSerialSyncSource = kUsbMidiPorts;
     MidiQueue usbQueues_[kUsbMidiPorts];  // one producer IRQ per USB device
+    SpscQueue<SyncEvent, 64> syncQueues_[kUsbMidiPorts];
     MidiQueue serialQueue_;               // producer: main loop
     MidiParser serialParser_;
+    MidiClockBridge clockBridge_;
+    int sppNeed_ = 0;
+    uint8_t sppByte_[2] = {};
     CUSBMIDIDevice* usbMidi_[kUsbMidiPorts] = {};
     boolean serialReady_ = FALSE;
     Stage stage_ = Stage::System;

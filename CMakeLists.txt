@@ -26,6 +26,7 @@ FetchContent_MakeAvailable(rtmidi)
 
 add_library(drumbox_core STATIC
   src/core/midi.cpp
+  src/core/midi_sync.cpp
   src/core/synth.cpp
   src/core/controller.cpp
   src/core/machines.cpp

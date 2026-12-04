@@ -124,8 +124,21 @@ void CKernel::showMessage(const char* line1, const char* line2) {
 }
 
 void CKernel::usbMidiPacket(unsigned, u8* packet, unsigned length, unsigned device, void*) {
-    if (device < 1 || device > kUsbMidiPorts) return;
-    if (length < 2 || !(packet[0] & 0x80) || packet[0] >= 0xF0) return;
+    if (device < 1 || device > kUsbMidiPorts || length < 1 || !(packet[0] & 0x80)) return;
+    const int syncLen = syncMessageLength(packet[0]);
+    if (syncLen > 0) {
+        if (static_cast<int>(length) < syncLen) return;
+        SyncEvent event;
+        event.status = packet[0];
+        event.length = static_cast<uint8_t>(syncLen);
+        if (syncLen > 1) event.data1 = packet[1];
+        if (syncLen > 2) event.data2 = packet[2];
+        // Queued, not sent here: the USB send waits for a completion, and this
+        // function is already running inside one.
+        instance_->syncQueues_[device - 1].push(event);
+        return;
+    }
+    if (length < 2 || packet[0] >= 0xF0) return;
     MidiMessage msg;
     msg.status = packet[0];
     msg.data1 = packet[1];
@@ -154,13 +167,64 @@ void CKernel::attachUsbMidi() {
     }
 }
 
-void CKernel::pollSerialMidi() {
+void CKernel::offerSync(unsigned source, const SyncEvent& event, unsigned nowMs) {
+    const SyncDecision decision = clockBridge_.accept(static_cast<int>(source), event.status, nowMs);
+    if (decision == SyncDecision::Ignore) return;
+    if (decision == SyncDecision::NewMaster) {
+        if (source == kSerialSyncSource) logger_.Write(kFrom, LogNotice, "midi clock master is DIN");
+        else logger_.Write(kFrom, LogNotice, "midi clock master is umidi%u", source + 1);
+    }
+    u8 data[3] = {event.status, event.data1, event.data2};
+    for (unsigned i = 0; i < kUsbMidiPorts; ++i) {
+        if (i == source || !usbMidi_[i]) continue;
+        usbMidi_[i]->SendPlainMIDI(0, data, event.length);
+    }
+}
+
+void CKernel::forwardSync(unsigned nowMs) {
+    SyncEvent event;
+    for (unsigned source = 0; source < kUsbMidiPorts; ++source) {
+        while (syncQueues_[source].pop(event)) offerSync(source, event, nowMs);
+    }
+}
+
+void CKernel::pollSerialMidi(unsigned nowMs) {
     if (!serialReady_) return;
     u8 bytes[64];
     const int n = serial_.Read(bytes, sizeof bytes);
     MidiMessage msg;
     for (int i = 0; i < n; ++i) {
-        if (serialParser_.feed(bytes[i], msg)) serialQueue_.push(msg);
+        const u8 byte = bytes[i];
+        // Real-time bytes may sit between the two data bytes of a song position.
+        if (byte >= 0xF8) {
+            if (syncMessageLength(byte) == 1) {
+                SyncEvent event;
+                event.status = byte;
+                event.length = 1;
+                offerSync(kSerialSyncSource, event, nowMs);
+            }
+            continue;
+        }
+        if (sppNeed_ > 0) {
+            if (byte < 0x80) {
+                sppByte_[2 - sppNeed_] = byte;
+                if (--sppNeed_ == 0) {
+                    SyncEvent event;
+                    event.status = 0xF2;
+                    event.data1 = sppByte_[0];
+                    event.data2 = sppByte_[1];
+                    event.length = 3;
+                    offerSync(kSerialSyncSource, event, nowMs);
+                }
+                continue;
+            }
+            sppNeed_ = 0;
+        }
+        if (byte == 0xF2) {
+            sppNeed_ = 2;
+            continue;
+        }
+        if (serialParser_.feed(byte, msg)) serialQueue_.push(msg);
     }
 }
 
@@ -184,11 +248,12 @@ void CKernel::Run() {
         // Must run at task level to notice USB devices being plugged in.
         // Also scans once per loop: a device can finish enumerating without a
         // later plug event, and a removed slot has to be picked up again.
+        const unsigned nowMs = static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000));
+        forwardSync(nowMs);
         usb_.UpdatePlugAndPlay();
         attachUsbMidi();
-        pollSerialMidi();
-
-        const unsigned nowMs = static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000));
+        pollSerialMidi(nowMs);
+        forwardSync(nowMs);
         PanelEvent events[8];
         const int nEvents = panel_.poll(events, 8, nowMs);
         for (int i = 0; i < nEvents; ++i) console_.handle(events[i], nowMs);
@@ -206,5 +271,8 @@ void CKernel::Run() {
                 if (page.update(canvas_, nowMs)) oled_.Show(canvas_);
             }
         }
+        // The display transfer above is the long stretch of this loop. Clocks
+        // that arrived during it go out before the next plug-and-play scan.
+        forwardSync(static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000)));
     }
 }

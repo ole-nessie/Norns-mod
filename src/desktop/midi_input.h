@@ -1,20 +1,26 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #include "midi.h"
+#include "midi_sync.h"
 
 class RtMidiIn;
+class RtMidiOut;
 
 struct MidiSink {
     MidiQueue* queue = nullptr;
     bool* monitor = nullptr;
+    class MidiInput* owner = nullptr;
+    int portId = -1;
 };
 
 // Opens hardware MIDI inputs plus a virtual "drumbox" input. Each port gets
 // its own queue so every queue keeps exactly one producer thread.
+// Clock and transport are copied to the other open outputs.
 class MidiInput {
 public:
     MidiInput();
@@ -30,14 +36,27 @@ public:
 
     std::vector<MidiQueue*> queues() const;
 
+    // Called from an input callback. Forwards clock and transport, not notes.
+    void forwardSync(int sourceId, const uint8_t* data, int length);
+
 private:
     struct Port {
         std::unique_ptr<RtMidiIn> in;
+        std::unique_ptr<RtMidiOut> out;
         std::unique_ptr<MidiQueue> queue;
         std::unique_ptr<MidiSink> sink;
+        std::string name;
+        int id = -1;
+        int index = -1;
     };
     bool addPort(int index, const std::string& name);
+    void openOutputs();
 
     std::vector<Port> ports_;
+    std::unique_ptr<RtMidiOut> virtualOut_;
+    int virtualId_ = -1;
+    int nextId_ = 0;
+    MidiClockBridge clockBridge_;
+    std::mutex syncMu_;
     bool monitor_ = false;
 };
