@@ -110,6 +110,8 @@ public:
     void focusFxPage(int page);
     // Adds `delta` to one slot of the focused page and clamps to 0..127.
     void nudgeFocusedParam(int slot, int delta);
+    // Master volume from any view. Opens the master page so the value shows.
+    void nudgeMaster(int delta);
     void audition(bool noteOn);
     // Release every held note on every channel.
     void panic();

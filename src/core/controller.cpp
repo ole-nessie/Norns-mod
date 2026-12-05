@@ -8,7 +8,10 @@ namespace {
 // Matches docs/beatstep-pro-setup.md. Number buttons 1-15 send these notes.
 constexpr uint8_t kFirstChannelButton = 52;  // E2, machine 1; button 15 is F#3
 constexpr uint8_t kPanicButton = 67;         // number button 16, G3
-constexpr uint8_t kFirstFxPad = 36;          // top row pads 1-3: delay, reverb, chorus
+constexpr uint8_t kFirstFxPad = 36;          // top row pads 1-4: delay, reverb, chorus, drive
+constexpr int kFxPads = 4;
+constexpr uint8_t kMasterPad = 43;           // top row pad 8, G1
+constexpr uint8_t kMasterEncoder = 16;       // encoder 16, bottom row right
 constexpr uint8_t kFirstPagePad = 44;        // bottom row pads 1-4
 constexpr uint8_t kAuditionPad = 51;         // bottom row pad 8
 
@@ -42,6 +45,10 @@ bool applyController(Synth& synth, const MidiMessage& msg) {
             if (delta != 0) synth.addKitDelta(synth.focusedChannel(), delta);
             return true;
         }
+        if (msg.data1 == kMasterEncoder) {
+            if (delta != 0) synth.nudgeMaster(delta);
+            return true;
+        }
         const int slot = encoderSlot(msg.data1);
         if (slot >= 0 && delta != 0) synth.nudgeFocusedParam(slot, delta);
         return true;
@@ -61,8 +68,10 @@ bool applyController(Synth& synth, const MidiMessage& msg) {
         synth.panic();
     } else if (msg.data1 >= kFirstChannelButton && msg.data1 < kFirstChannelButton + kChannels) {
         synth.focusChannel(msg.data1 - kFirstChannelButton);
-    } else if (msg.data1 >= kFirstFxPad && msg.data1 < kFirstFxPad + kFxPages) {
+    } else if (msg.data1 >= kFirstFxPad && msg.data1 < kFirstFxPad + kFxPads) {
         synth.focusFxPage(msg.data1 - kFirstFxPad);
+    } else if (msg.data1 == kMasterPad) {
+        synth.focusFxPage(kFxMasterPage);
     } else if (msg.data1 >= kFirstPagePad && msg.data1 < kFirstPagePad + 4) {
         const int pad = msg.data1 - kFirstPagePad;
         const int ch = synth.focusedChannel();

@@ -9,11 +9,17 @@
 // storage; prepare() only clears them.
 
 constexpr int kFxParams = 16;
-constexpr int kFxPages = 4;
+constexpr int kFxPages = 5;
 constexpr int kMixSlots = 5;
 
-// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV.
-// The pages are delay (0-3), reverb (4-7), chorus (8-10) and drive (11-14).
+// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL.
+// The pages are delay (0-3), reverb (4-7), chorus (8-10), drive (11-14) and master (15).
+// Master volume is 0.5 dB a step: 0 is off, kMasterUnity is 0 dB, 127 is +18 dB.
+// A limiter after it keeps the output under full scale.
+constexpr int kFxMaster = 15;
+constexpr int kFxMasterPage = 4;
+constexpr uint8_t kMasterUnity = 91;
+float masterGain(uint8_t value);
 uint8_t fxDefault(int index);
 const ParamInfo* fxParams(int page);
 int fxSlots(int page);
@@ -71,4 +77,8 @@ private:
     float phase2_ = 0.0f;
     int chorusMode_ = 0;
     int chorusWrite_ = 0;
+    float masterTarget_ = 1.0f;
+    float master_ = 1.0f;
+    float limit_ = 1.0f;
+    float limitRelease_ = 0.0001f;
 };

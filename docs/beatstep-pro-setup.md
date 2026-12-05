@@ -33,7 +33,8 @@ the one constant `kRelativeEncoding` gets switched.
 | Top row 6 | 6 | kit on the selected channel |
 | Top row 7-8 | 7, 8 | reserved |
 | Bottom row 9-12 (left four) | 9, 10, 11, 12 | lower row of the OLED page (slots 5-8) |
-| Bottom row 13-16 | 13, 14, 15, 16 | reserved |
+| Bottom row 13-15 | 13, 14, 15 | reserved |
+| Bottom row 16 | 16 | master volume (0.5 dB a click; opens the master page) |
 
 Encoder 5 walks the same machine list as the MACHINE menu: EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty, and wraps. The channel's parameters reset when the machine actually changes.
 
@@ -72,6 +73,7 @@ Page and audition stay on the bottom row: **Mode: Note**, **Channel: 16**,
 | Top row 2 | C#1 | 37 | master reverb |
 | Top row 3 | D1 | 38 | master chorus |
 | Top row 4 | D#1 | 39 | master drive |
+| Top row 8 | G1 | 43 | master volume page |
 | Bottom row 1 | G#1 | 44 | machine page 1 |
 | Bottom row 2 | A1 | 45 | machine page 2 |
 | Bottom row 3 | A#1 | 46 | machine page 3 |
@@ -80,12 +82,14 @@ Page and audition stay on the bottom row: **Mode: Note**, **Channel: 16**,
 
 Click the physical pad position in the MCC picture rather than going by pad
 numbers, since the BSP numbers its pads from the bottom row. Top-row pads
-1-4 and the bottom-row pads above are **Mode: Note**, **Channel: 16**,
+1-4 and 8, and the bottom-row pads above are **Mode: Note**, **Channel: 16**,
 **Play mode: Gate**. The other top-row pads can keep their current notes.
 
 Top-row pads 1-4 open the master effect pages: delay (TIME, FDBK, DTNE,
 DLEV), reverb (SIZE, DECA, RTNE, RLEV), chorus (MODE, DPTH, CLEV) and drive
-(DRV, SAG, TONE, LEV). The same encoders edit the page. A bottom-row page pad
+(DRV, SAG, TONE, LEV). Top-row pad 8 opens the master volume page (VOL, in dB,
+0.0 is the default; a limiter keeps it from clipping). Encoder 16 turns the
+master volume from any page and shows the master page while you turn it. The same encoders edit the page. A bottom-row page pad
 or a number button leaves the effect and shows the machine again. Bottom-row
 pad 4 is MIX on every machine. Its top encoders are the delay, reverb, chorus
 and drive sends, and the first bottom encoder is the channel volume. Pads 1-3

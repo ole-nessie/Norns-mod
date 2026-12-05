@@ -114,7 +114,7 @@ Voice parameters start at CC 16 (`kFirstParamCc` in `src/core/synth.h`):
 | 2 | 24–31 |
 | 3 | 32–39 |
 
-The index is `CC - 16`. A CC outside that machine's parameter count is ignored. The channel strip (delay, reverb, chorus, drive, volume) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
+The index is `CC - 16`. A CC outside that machine's parameter count is ignored. CC 16 on channel 16 is a different thing: encoder 16, master volume. The channel strip (delay, reverb, chorus, drive, volume) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
 
 Program change and pitch bend are ignored. The Octatrack's bank select must stay off: bank LSB is CC 32, which is the SID filter base.
 
@@ -128,9 +128,11 @@ BeatStep Pro Control Mode, all of it on channel 16, Relative #1:
 | Encoder 5 | CC 5 | Machine on the focused channel |
 | Encoder 6 | CC 6 | Kit on the focused channel |
 | Encoders 9–12 | CC 9–12 | Slots 5–8 |
+| Encoder 16 | CC 16 | Master volume, from any view. Opens the master page. |
 | Number buttons 1–15 | notes 52–66 | Focus that channel |
 | Number button 16 | note 67 | Panic |
 | Top pads 1–4 | notes 36–39 | Master delay, reverb, chorus, drive |
+| Top pad 8 | note 43 | Master volume page |
 | Bottom pads 1–3 | notes 44–46 | Machine pages |
 | Bottom pad 4 | note 47 | MIX on every machine |
 | Bottom pad 8 | note 51 | Audition the focused machine |
@@ -159,6 +161,14 @@ The first device to send one of those becomes the master. Another device is igno
 
 Set the Octatrack clock send and transport send on, and set the BeatStep Pro sync source to USB. Press play on the Octatrack. The BeatStep Pro sequencers keep running in Control Mode.
 
+### Output level and master volume
+
+The machines leave a lot of headroom: alone, at their defaults, they peak between about 0.1 (CHORD, 303, FM4) and 0.4 (EFM DR, SID) of full scale. The master volume (`kFxMaster`, FX index 15, page `MASTER`) is the make-up gain. It moves in 0.5 dB steps: 0 is off, 91 (`kMasterUnity`) is 0 dB and the default, and 127 is +18 dB. The OLED shows the value in dB.
+
+After the master gain, a stereo-linked peak limiter in `MixFx::process` holds the output at 0.97 of full scale (instant attack, 150 ms release). At 0 dB it does nothing until the mix would have clipped, so the old sound is unchanged. Pushed hard, it pumps; back the master off if a mix starts breathing.
+
+The master volume is saved in the autosave. A named set stores it, but loading a set leaves the current master volume alone.
+
 ## Panel and the simulator keyboard
 
 On the play screen:
@@ -171,7 +181,7 @@ On the play screen:
 | E2 | Page |
 | E3 | Value of the highlighted slot |
 
-The menu is SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX. E2 moves the highlight. K3 confirms. K2 goes back. FX jumps to the master delay page. Save screens use E1 for the slot, E2 for the name cursor, and E3 for the character.
+The menu is SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX. E2 moves the highlight. K3 confirms. K2 goes back. FX jumps to the master delay page; E2 then walks DLY, REV, CHO, DRV, MASTER. Save screens use E1 for the slot, E2 for the name cursor, and E3 for the character.
 
 Simulator keys, same events:
 
@@ -197,7 +207,7 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
-The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four mix bytes still load. Missing trailing parameters take the machine defaults.
+The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four mix bytes still load. Missing trailing parameters take the machine defaults.
 
 Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
 
@@ -213,5 +223,7 @@ Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 
 ## Limits worth knowing
 
 The clock path adds the main-loop delay, including the OLED transfer every 33 ms, on top of USB. It is tight enough for the sequencers and it is not sample-accurate. The norns does not generate clock of its own.
+
+CHORD is quieter than the other machines at default settings (about 0.11 peak against SID's 0.38): a 0.28 gain constant, the sum divided by the note count, and VOL starting at 96. Not changed yet.
 
 Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, and clock path were built and the kernel image was produced; treat a pass on the norns itself as still the thing to confirm after copying `dist/sdcard/` to the card.

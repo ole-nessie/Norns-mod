@@ -4,7 +4,10 @@
 
 namespace {
 
-constexpr uint16_t kVersion = 1;
+// Version 2 adds master volume in the last FX byte. Version 1 wrote 0 there,
+// which would mean silence, so a version 1 set loads the default instead.
+constexpr uint16_t kVersion = 2;
+constexpr uint16_t kVersionNoMaster = 1;
 constexpr uint16_t kKindSet = 1;
 constexpr uint16_t kKindKit = 2;
 constexpr int kKitVoiceBytes = 8 + 12 + 1 + kMaxParams;
@@ -79,9 +82,11 @@ int encode(uint16_t kind, const uint8_t* payload, int payloadLen, uint32_t seque
 }
 
 bool decode(const uint8_t* src, int len, uint16_t expectKind, const uint8_t** payload, int* payloadLen,
-            uint32_t* sequence) {
+            uint32_t* sequence, uint16_t* version) {
     if (len < 20 || memcmp(src, "DRBX", 4) != 0) return false;
-    if (read16(src + 4) != kVersion || read16(src + 6) != expectKind) return false;
+    *version = read16(src + 4);
+    if (*version != kVersion && *version != kVersionNoMaster) return false;
+    if (read16(src + 6) != expectKind) return false;
     const int n = read16(src + 12);
     if (n < 0 || 16 + n + 4 != len) return false;
     if (read32(src + 16 + n) != crc32(src, 16 + n)) return false;
@@ -110,7 +115,8 @@ int encodeKit(const KitData& kit, uint32_t sequence, uint8_t* dst, int cap) {
 bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     const uint8_t* payload = nullptr;
     int n = 0;
-    if (!decode(src, len, kKindSet, &payload, &n, &sequence)) return false;
+    uint16_t version = 0;
+    if (!decode(src, len, kKindSet, &payload, &n, &sequence, &version)) return false;
     // 8- and 15-channel saves from before the channel strip still load.
     int channels = 0;
     int kitBytes = 0;
@@ -140,13 +146,15 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     memcpy(set.name, payload, 12);
     for (int i = 0; i < channels; ++i) readKit(payload + 12 + i * kitBytes, set.channels[i], mixBytes);
     if (withFx) memcpy(set.fx, payload + 12 + channels * kitBytes, kFxParams);
+    if (version == kVersionNoMaster) set.fx[kFxMaster] = fxDefault(kFxMaster);
     return true;
 }
 
 bool decodeKit(const uint8_t* src, int len, KitData& kit, uint32_t& sequence) {
     const uint8_t* payload = nullptr;
     int n = 0;
-    if (!decode(src, len, kKindKit, &payload, &n, &sequence)) return false;
+    uint16_t version = 0;
+    if (!decode(src, len, kKindKit, &payload, &n, &sequence, &version)) return false;
     int mixBytes = -1;
     if (n == kKitVoiceBytes) mixBytes = 0;
     else if (n == kKitBytesV4) mixBytes = 4;

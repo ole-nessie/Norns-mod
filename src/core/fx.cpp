@@ -33,6 +33,13 @@ const ParamInfo kFxDrive[4] = {
     {"DRV", 80}, {"SAG", 70}, {"TONE", 96}, {"LEV", 88},
 };
 
+const ParamInfo kFxMasterVol[1] = {
+    {"VOL", kMasterUnity},
+};
+
+// Just under full scale, so the codec never sees a clipped sample.
+constexpr float kLimitCeiling = 0.97f;
+
 // Screen order. Storage stays volume, delay, reverb, chorus, drive.
 const ParamInfo kMix[kMixSlots] = {
     {"DLY", 0}, {"REV", 0}, {"CHO", 0}, {"DRV", 0}, {"VOL", 127},
@@ -40,7 +47,8 @@ const ParamInfo kMix[kMixSlots] = {
 
 const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0};
 
-const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88};
+const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88,
+                                    kMasterUnity};
 
 const char* const kModeNames[] = {"OFF", "I", "II", "I+II"};
 
@@ -108,12 +116,14 @@ uint8_t fxDefault(int index) {
 const ParamInfo* fxParams(int page) {
     if (page == 1) return kFxReverb;
     if (page == 2) return kFxChorus;
-    if (page >= 3) return kFxDrive;
+    if (page == 3) return kFxDrive;
+    if (page == kFxMasterPage) return kFxMasterVol;
     return kFxDelay;
 }
 
 int fxSlots(int page) {
     if (page == 2) return 3;
+    if (page == kFxMasterPage) return 1;
     return 4;
 }
 
@@ -121,15 +131,23 @@ int fxParamIndex(int page, int slot) {
     if (slot < 0) slot = 0;
     if (page == 1) return 4 + slot;
     if (page == 2) return 8 + slot;
-    if (page >= 3) return 11 + slot;
+    if (page == 3) return 11 + slot;
+    if (page == kFxMasterPage) return kFxMaster;
     return slot;
 }
 
 const char* fxPageName(int page) {
     if (page == 1) return "REV";
     if (page == 2) return "CHO";
-    if (page >= 3) return "DRV";
+    if (page == 3) return "DRV";
+    if (page == kFxMasterPage) return "MASTER";
     return "DLY";
+}
+
+float masterGain(uint8_t value) {
+    if (value == 0) return 0.0f;
+    const float db = (static_cast<int>(value) - kMasterUnity) * 0.5f;
+    return powf(10.0f, db / 20.0f);
 }
 
 const ParamInfo* mixParams() { return kMix; }
@@ -152,6 +170,26 @@ const char* formatFxValue(int index, uint8_t value, char* buf) {
         return buf;
     }
     if (index == 8) return kModeNames[value * 4 / 128];
+    if (index == kFxMaster) {
+        if (value == 0) return "OFF";
+        // Half-dB steps. One decimal below 10 dB, whole dB above: at most 4 characters.
+        const int tenths = (static_cast<int>(value) - kMasterUnity) * 5;
+        const int mag = tenths < 0 ? -tenths : tenths;
+        char* p = buf;
+        if (tenths > 0) *p++ = '+';
+        else if (tenths < 0) *p++ = '-';
+        if (mag >= 100) {
+            const int db = (mag + 5) / 10;
+            *p++ = static_cast<char>('0' + db / 10);
+            *p++ = static_cast<char>('0' + db % 10);
+        } else {
+            *p++ = static_cast<char>('0' + mag / 10);
+            *p++ = '.';
+            *p++ = static_cast<char>('0' + mag % 10);
+        }
+        *p = '\0';
+        return buf;
+    }
     return nullptr;
 }
 
@@ -177,6 +215,8 @@ void MixFx::prepare(float sampleRate) {
     driveDcOut_ = 0.0f;
     sagRail_ = 1.0f;
     sagRecover_ = onePole(1.0f, sampleRate_);
+    limit_ = 1.0f;
+    limitRelease_ = 1.0f - expf(-1.0f / (0.15f * sampleRate_));
     phase1_ = 0.0f;
     phase2_ = 0.25f;
     delayPos_ = expMap(fxDefault(0), 0.02f, 1.0f) * sampleRate_;
@@ -219,6 +259,8 @@ void MixFx::setParam(int index, uint8_t value) {
         driveTone_ = onePole(expMap(value, 700.0f, 14000.0f), sr);
     } else if (index == 14) {
         driveLevel_ = gain2(value) * 0.65f;
+    } else if (index == kFxMaster) {
+        masterTarget_ = masterGain(value);
     }
 }
 
@@ -311,7 +353,18 @@ void MixFx::process(const float* dry, const float* delaySend, const float* rever
         if (driveDcOut_ > -1.0e-12f && driveDcOut_ < 1.0e-12f) driveDcOut_ = 0.0f;
         const float drv = blocked * driveLevel_;
 
-        left[i] = dry[i] + echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv;
-        right[i] = dry[i] + echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv;
+        // Master volume glides so a knob turn does not click.
+        master_ += (masterTarget_ - master_) * 0.002f;
+        float outL = (dry[i] + echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv) * master_;
+        float outR = (dry[i] + echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv) * master_;
+
+        // Stereo-linked peak limiter: instant attack, 150 ms release.
+        const float peakL = fabsf(outL);
+        const float peakR = fabsf(outR);
+        const float peak = peakL > peakR ? peakL : peakR;
+        limit_ += (1.0f - limit_) * limitRelease_;
+        if (peak * limit_ > kLimitCeiling) limit_ = kLimitCeiling / peak;
+        left[i] = outL * limit_;
+        right[i] = outR * limit_;
     }
 }

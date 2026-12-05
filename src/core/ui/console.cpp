@@ -102,7 +102,12 @@ void Console::arm(uint32_t nowMs) {
 
 void Console::applySet(const SetData& set) {
     for (int ch = 0; ch < kChannels; ++ch) applyKit(ch, set.channels[ch]);
-    for (int i = 0; i < kFxParams; ++i) send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
+    // Master volume belongs to the room, not the set: loading a set leaves it alone.
+    // The autosave (loadStartup) still restores it.
+    for (int i = 0; i < kFxParams; ++i) {
+        if (i == kFxMaster) continue;
+        send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
+    }
     send({SynthOp::FocusChannel, 0, 0, 0});
 }
 

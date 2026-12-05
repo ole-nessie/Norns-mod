@@ -264,6 +264,12 @@ void Synth::captureFx(uint8_t* dst) const {
     for (int i = 0; i < kFxParams; ++i) dst[i] = fxValue(i);
 }
 
+void Synth::nudgeMaster(int delta) {
+    if (delta == 0) return;
+    focusFxPage(kFxMasterPage);
+    nudgeFocusedParam(0, delta);
+}
+
 void Synth::nudgeFocusedParam(int slot, int delta) {
     if (slot < 0 || slot >= kParamsPerPage || delta == 0) return;
     if (__atomic_load_n(&editingFx_, __ATOMIC_RELAXED)) {
