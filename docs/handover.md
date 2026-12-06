@@ -10,7 +10,7 @@ GitHub: https://github.com/ole-nessie/Norns-mod
 
 Fifteen machines, one per MIDI channel. Channel 16 is the BeatStep Pro control surface and cannot hold a machine. The Pi renders audio on the norns shield codec. The Octatrack is the sequencer. The BeatStep Pro is the hands-on editor, and its own sequencers can play spare channels. The norns copies MIDI clock and transport from whichever device is sending them to the other USB MIDI devices, so the BeatStep Pro can follow the Octatrack with no cable between the two boxes.
 
-The synth is a sound module. It follows notes and control-change messages. It does not follow MIDI clock itself, and delay time is a parameter in milliseconds.
+The synth is a sound module. It follows notes and control-change messages. It does not run a sequencer from MIDI clock, but it measures the clock's tempo so the delay can follow it (SYNC on the delay page).
 
 ## Repository map
 
@@ -166,6 +166,10 @@ The BeatStep Pro drum sequencer is one channel and one note per pad. Note 60 is 
 
 `src/core/midi_sync.h` decides which device is the clock master. The forwarded messages are clock (`F8`), start (`FA`), continue (`FB`), stop (`FC`), and song position (`F2`). Active sensing is dropped.
 
+The bridge also measures the master's tempo: each clock tick carries its arrival time in microseconds (stamped in the USB handler, or at the DIN poll), and `MidiClockBridge::tempoTenths()` averages the last 24 intervals. It needs six ticks to start, follows a change within a beat, and drops to 0 after half a second without ticks. The main loop hands it to `Synth::setTempoTenths`.
+
+The delay page has a fifth slot, SYNC (`kFxDelaySync`, FX index 16; BeatStep Pro encoder 9 on that page). OFF uses TIME in milliseconds. The other values are note lengths: 1/32, 16T, 1/16, 8T, 16D, 1/8, 4T, 8D, 1/4, 2T, 4D, 1/2. While a tempo is coming in, the delay page header shows it, for example `120.5BPM`, and a synced delay follows it; with no clock the delay falls back to TIME. The delay line is two seconds long, enough for a half note down to 60 BPM. Longer settings stop at two seconds. A tempo change glides the delay time, so echoes bend in pitch for a moment, as on a tape delay.
+
 The first device to send one of those becomes the master. Another device is ignored until the master has been silent for 500 ms, so a BeatStep Pro that echoes clock cannot take over while the Octatrack is playing. On the Pi the USB handler only enqueues the bytes; the main loop calls `SendPlainMIDI` on cable 0 of every other USB device. DIN input is forwarded the same way. On the desktop, RtMidi outputs that match the open inputs get the same bytes, plus a virtual port named `drumbox`.
 
 Set the Octatrack clock send and transport send on, and set the BeatStep Pro sync source to USB. Press play on the Octatrack. The BeatStep Pro sequencers keep running in Control Mode.
@@ -224,7 +228,7 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
-The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four or five mix bytes (before drive, before pan) still load; the missing strip bytes take their defaults, so pan comes up centred. Missing trailing parameters take the machine defaults.
+The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four or five mix bytes (before drive, before pan) still load; the missing strip bytes take their defaults, so pan comes up centred. Sets with 16 FX bytes (before SYNC) load with SYNC off. Missing trailing parameters take the machine defaults.
 
 Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
 

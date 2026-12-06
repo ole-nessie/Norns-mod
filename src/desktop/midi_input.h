@@ -39,6 +39,8 @@ public:
     // Called from an input callback. Forwards clock and transport, not notes.
     void forwardSync(int sourceId, const uint8_t* data, int length);
     bool playing(uint32_t nowMs) const { return clockBridge_.playing(nowMs); }
+    // Tempo of the clock master in tenths of a BPM, 0 when there is none.
+    uint32_t tempoTenths() const;
 
 private:
     struct Port {

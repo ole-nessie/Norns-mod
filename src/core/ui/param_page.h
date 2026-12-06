@@ -20,6 +20,7 @@ struct PageState {
     char kitName[9] = {};  // shown in place of the machine name after a kit encoder load
     int load = 0;          // master page only: audio load, percent
     int limitTenths = 0;   // master page only: limiter gain reduction, tenths of a dB
+    int tempoTenths = 0;   // delay page only: incoming clock tempo, tenths of a BPM
 
     bool operator==(const PageState& o) const;
 };

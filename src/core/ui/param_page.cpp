@@ -52,7 +52,7 @@ bool PageState::operator==(const PageState& o) const {
            memcmp(values, o.values, sizeof(values)) == 0 && lastTouched == o.lastTouched &&
            triggerFlash == o.triggerFlash && master == o.master && strip == o.strip &&
            memcmp(kitName, o.kitName, sizeof(kitName)) == 0 && load == o.load &&
-           limitTenths == o.limitTenths;
+           limitTenths == o.limitTenths && tempoTenths == o.tempoTenths;
 }
 
 enum class Cells { Mix, Fx };
@@ -121,6 +121,18 @@ void drawParamPage(Canvas& c, const PageState& s) {
         c.text(Canvas::kWidth - 10 - Canvas::textWidth(pageName), 0, pageName, 9);
         drawCells(c, s, fxParams(s.page), fxSlots(s.page), Cells::Fx);
         if (s.page == kFxMasterPage) drawMeters(c, s);
+        if (s.page == 0 && s.tempoTenths > 0) {
+            // "120.5BPM" between the channel and the page name: the tempo SYNC follows.
+            char bpm[12];
+            char number[4];
+            const char* whole = formatNumber(s.tempoTenths / 10 > 999 ? 999 : s.tempoTenths / 10, number);
+            int i = 0;
+            while (*whole) bpm[i++] = *whole++;
+            bpm[i++] = '.';
+            bpm[i++] = static_cast<char>('0' + s.tempoTenths % 10);
+            memcpy(bpm + i, "BPM", 4);
+            c.text(5 * Canvas::kCharAdvance, 0, bpm, 9);
+        }
         return;
     }
 
@@ -176,6 +188,7 @@ bool PageView::update(Canvas& canvas, uint32_t nowMs) {
         for (int i = 0; i < slots; ++i) state.values[i] = synth_.fxValue(fxParamIndex(state.page, i));
         const int touched = synth_.fxTouched();
         state.lastTouched = touched < first || touched >= first + slots ? -1 : touched - first;
+        if (state.page == 0) state.tempoTenths = static_cast<int>(synth_.tempoTenths());
         if (state.page == kFxMasterPage) {
             state.load = synth_.loadPercent();
             // Half-dB steps keep the screen from redrawing on every tiny change.

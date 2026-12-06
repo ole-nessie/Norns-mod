@@ -379,6 +379,8 @@ void Synth::process(float* out, int frames, int channels) {
         while (queues_[q]->pop(msg)) handle(msg);
     }
 
+    fxUnit_.setTempo(__atomic_load_n(&tempoTenths_, __ATOMIC_RELAXED) / 10.0f);
+
     int done = 0;
     while (done < frames) {
         const int n = frames - done < kBlock ? frames - done : kBlock;

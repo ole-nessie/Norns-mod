@@ -269,6 +269,17 @@ void testAutosave() {
     expect(disk.writes == 3, "safety net writes during a long song");
 }
 
+// Rewrites the payload length and CRC after a test has cut bytes off the end.
+int truncatePayload(uint8_t* buf, int n, int drop) {
+    const int payload = buf[12] | (buf[13] << 8);
+    buf[12] = static_cast<uint8_t>((payload - drop) & 0xFF);
+    buf[13] = static_cast<uint8_t>((payload - drop) >> 8);
+    n -= drop;
+    const uint32_t crc = crcOf(buf, n - 4);
+    for (int i = 0; i < 4; ++i) buf[n - 4 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    return n;
+}
+
 void testPan() {
     char buf[8];
     expect(!strcmp(formatMixValue(kMixPan, kPanCenter, buf), "C"), "pan: centre shows C");
@@ -317,11 +328,7 @@ void testPan() {
     kit.count = 1;
     int n = encodeKit(kit, 1, buf2, kPresetBytes);
     // Cut the pan byte off the payload: the layout written before pan existed.
-    const int payload = buf2[12] | (buf2[13] << 8);
-    buf2[12] = static_cast<uint8_t>(payload - 1);
-    n -= 1;
-    const uint32_t crc = crcOf(buf2, n - 4);
-    for (int i = 0; i < 4; ++i) buf2[n - 4 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    n = truncatePayload(buf2, n, 1);
     kit.mix[kMixPan] = 3;
     uint32_t seq = 0;
     expect(decodeKit(buf2, n, kit, seq) && kit.mix[kMixPan] == kPanCenter, "kit from before pan loads centred");
@@ -369,6 +376,61 @@ void testSetLoadFits() {
     expectFullSidSet(r.synth, "a full set load reaches every channel");
 }
 
+void testTempoAndSyncedDelay() {
+    MidiClockBridge bridge;
+    uint32_t t = 1000;
+    bridge.accept(0, 0xF8, 1, t);
+    for (int i = 0; i < 4; ++i) bridge.accept(0, 0xF8, 1, t += 20833);
+    expect(bridge.tempoTenths(t) == 0, "tempo: needs six ticks first");
+    for (int i = 0; i < 30; ++i) bridge.accept(0, 0xF8, 1, t += 20833);  // 120 BPM
+    expect(bridge.tempoTenths(t) == 1200, "tempo: 120 BPM from 20833 us ticks");
+    for (int i = 0; i < 30; ++i) bridge.accept(0, 0xF8, 1, t += 25000);  // 100 BPM
+    expect(bridge.tempoTenths(t) == 1000, "tempo: follows a change within a beat");
+    expect(bridge.tempoTenths(t + 600000) == 0, "tempo: gone after half a second of silence");
+    bridge.accept(1, 0xF8, 1, t + 1000);
+    expect(bridge.tempoTenths(t + 1000) == 1000, "tempo: an echo from another device is ignored");
+
+    char buf[8];
+    expect(!strcmp(formatFxValue(kFxDelaySync, 0, buf), "OFF"), "sync: 0 is OFF");
+    expect(!strcmp(formatFxValue(kFxDelaySync, 127, buf), "1/2"), "sync: top is 1/2");
+    expect(fabsf(delaySyncBeats(89) - 1.0f) < 1e-6f, "sync: 89 is a quarter note");
+    expect(fxSlots(0) == 5 && fxParamIndex(0, 4) == kFxDelaySync, "sync: fifth slot of the delay page");
+
+    // A quarter note at 120 BPM is 0.5 s: one echo of an impulse, 24000 samples later.
+    static MixFx fx;
+    fx.prepare(48000.0f);
+    fx.setParam(1, 0);    // no feedback
+    fx.setParam(2, 127);  // tone open
+    fx.setParam(kFxDelaySync, 89);
+    fx.setTempo(120.0f);
+    static float dry[4800], send[4800], none[4800], l[4800], r[4800];
+    for (int i = 0; i < 20; ++i) fx.process(dry, dry, none, none, none, none, l, r, 4800);  // glide to the target
+    float best = 0.0f;
+    int bestAt = -1;
+    for (int block = 0; block < 8; ++block) {
+        memset(send, 0, sizeof send);
+        if (block == 0) send[0] = 1.0f;
+        fx.process(dry, dry, send, none, none, none, l, r, 4800);
+        for (int i = 0; i < 4800; ++i) {
+            if (fabsf(l[i]) > best) {
+                best = fabsf(l[i]);
+                bestAt = block * 4800 + i;
+            }
+        }
+    }
+    expect(bestAt >= 23998 && bestAt <= 24002, "synced quarter note echoes 0.5 s later at 120 BPM");
+
+    // Sets saved before SYNC have 16 FX bytes. They load with SYNC off.
+    SetData set;
+    set.fx[kFxDelaySync] = 99;
+    uint8_t file[kPresetBytes];
+    int n = encodeSet(set, 1, file, kPresetBytes);
+    n = truncatePayload(file, n, 1);
+    SetData out;
+    uint32_t seq = 0;
+    expect(decodeSet(file, n, out, seq) && out.fx[kFxDelaySync] == 0, "set from before SYNC loads it OFF");
+}
+
 void testMachineList() {
     expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
     bool unique = true;
@@ -389,6 +451,7 @@ int main() {
     testAutosave();
     testPan();
     testSetLoadFits();
+    testTempoAndSyncedDelay();
     testMachineList();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

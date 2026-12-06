@@ -6,7 +6,7 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
-constexpr int kDelayCap = 48000;  // one second at 48 kHz
+constexpr int kDelayCap = 96000;  // two seconds at 48 kHz: a synced half note down to 60 BPM
 constexpr int kCombCap = 4096;
 constexpr int kApCap = 512;
 constexpr int kChorusCap = 1024;
@@ -17,9 +17,19 @@ float gComb[4][kCombCap];
 float gAllpass[4][kApCap];
 float gChorus[2][kChorusCap];
 
-const ParamInfo kFxDelay[4] = {
-    {"TIME", 96}, {"FDBK", 72}, {"DTNE", 100}, {"DLEV", 90},
+const ParamInfo kFxDelay[5] = {
+    {"TIME", 96}, {"FDBK", 72}, {"DTNE", 100}, {"DLEV", 90}, {"SYNC", 0},
 };
+
+// SYNC choices: OFF, then note lengths in quarter notes, shortest first.
+constexpr int kSyncChoices = 13;
+const char* const kSyncNames[kSyncChoices] = {"OFF", "1/32", "16T", "1/16", "8T", "16D", "1/8",
+                                              "4T",  "8D",   "1/4", "2T",   "4D",  "1/2"};
+const float kSyncBeats[kSyncChoices] = {0.0f,         0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f,
+                                        0.375f,       0.5f,   2.0f / 3.0f, 0.75f, 1.0f,
+                                        4.0f / 3.0f, 1.5f,   2.0f};
+
+int syncChoice(uint8_t value) { return value * kSyncChoices / 128; }
 
 const ParamInfo kFxReverb[4] = {
     {"SIZE", 80}, {"DECA", 88}, {"RTNE", 64}, {"RLEV", 80},
@@ -48,7 +58,7 @@ const ParamInfo kMix[kMixSlots] = {
 const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0, kMixPan};
 
 const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88,
-                                    kMasterUnity};
+                                    kMasterUnity, 0};
 
 const char* const kModeNames[] = {"OFF", "I", "II", "I+II"};
 
@@ -122,6 +132,7 @@ const ParamInfo* fxParams(int page) {
 }
 
 int fxSlots(int page) {
+    if (page == 0) return 5;
     if (page == 2) return 3;
     if (page == kFxMasterPage) return 1;
     return 4;
@@ -133,8 +144,10 @@ int fxParamIndex(int page, int slot) {
     if (page == 2) return 8 + slot;
     if (page == 3) return 11 + slot;
     if (page == kFxMasterPage) return kFxMaster;
-    return slot;
+    return slot >= 4 ? kFxDelaySync : slot;
 }
+
+float delaySyncBeats(uint8_t value) { return kSyncBeats[syncChoice(value)]; }
 
 const char* fxPageName(int page) {
     if (page == 1) return "REV";
@@ -192,6 +205,7 @@ const char* formatFxValue(int index, uint8_t value, char* buf) {
         return buf;
     }
     if (index == 8) return kModeNames[value * 4 / 128];
+    if (index == kFxDelaySync) return kSyncNames[syncChoice(value)];
     if (index == kFxMaster) {
         if (value == 0) return "OFF";
         // Half-dB steps. One decimal below 10 dB, whole dB above: at most 4 characters.
@@ -243,13 +257,19 @@ void MixFx::prepare(float sampleRate) {
     phase2_ = 0.25f;
     delayPos_ = expMap(fxDefault(0), 0.02f, 1.0f) * sampleRate_;
     delayTarget_ = delayPos_;
+    delayTimeSamples_ = delayPos_;
     for (int i = 0; i < kFxParams; ++i) setParam(i, fxDefault(i));
 }
 
 void MixFx::setParam(int index, uint8_t value) {
     const float sr = sampleRate_;
-    if (index == 0) delayTarget_ = expMap(value, 0.02f, 1.0f) * sr;
-    else if (index == 1) delayFeedback_ = value / 127.0f * 0.85f;
+    if (index == 0) {
+        delayTimeSamples_ = expMap(value, 0.02f, 1.0f) * sr;
+        updateDelayTarget();
+    } else if (index == kFxDelaySync) {
+        delayBeats_ = delaySyncBeats(value);
+        updateDelayTarget();
+    } else if (index == 1) delayFeedback_ = value / 127.0f * 0.85f;
     else if (index == 2) delayTone_ = onePole(expMap(value, 400.0f, 14000.0f), sr);
     else if (index == 3) delayLevel_ = gain2(value);
     else if (index == 4) {
@@ -283,6 +303,22 @@ void MixFx::setParam(int index, uint8_t value) {
         driveLevel_ = gain2(value) * 0.65f;
     } else if (index == kFxMaster) {
         masterTarget_ = masterGain(value);
+    }
+}
+
+void MixFx::setTempo(float bpm) {
+    if (bpm == tempo_) return;
+    tempo_ = bpm;
+    updateDelayTarget();
+}
+
+void MixFx::updateDelayTarget() {
+    if (delayBeats_ > 0.0f && tempo_ > 0.0f) {
+        float samples = delayBeats_ * 60.0f / tempo_ * sampleRate_;
+        if (samples > static_cast<float>(kDelayCap - 4)) samples = static_cast<float>(kDelayCap - 4);
+        delayTarget_ = samples;
+    } else {
+        delayTarget_ = delayTimeSamples_;
     }
 }
 

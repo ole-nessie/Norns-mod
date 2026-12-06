@@ -22,6 +22,12 @@ uint32_t nowMs() {
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
+uint32_t nowUs() {
+    using namespace std::chrono;
+    return static_cast<uint32_t>(
+        duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
 const char* syncName(uint8_t status) {
     if (status == 0xF8) return "clock";
     if (status == 0xFA) return "start";
@@ -179,7 +185,7 @@ void MidiInput::forwardSync(int sourceId, const uint8_t* data, int length) {
     std::vector<RtMidiOut*> outs;
     {
         std::lock_guard<std::mutex> lock(syncMu_);
-        const SyncDecision decision = clockBridge_.accept(sourceId, data[0], nowMs());
+        const SyncDecision decision = clockBridge_.accept(sourceId, data[0], nowMs(), nowUs());
         if (decision == SyncDecision::Ignore) return;
         if (decision == SyncDecision::NewMaster) {
             const char* name = "midi";
@@ -203,3 +209,5 @@ void MidiInput::forwardSync(int sourceId, const uint8_t* data, int length) {
         }
     }
 }
+
+uint32_t MidiInput::tempoTenths() const { return clockBridge_.tempoTenths(nowUs()); }

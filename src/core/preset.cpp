@@ -119,32 +119,32 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     int n = 0;
     uint16_t version = 0;
     if (!decode(src, len, kKindSet, &payload, &n, &sequence, &version)) return false;
-    // 8- and 15-channel saves from before the channel strip still load.
+    // 8- and 15-channel saves from before the channel strip still load, as do
+    // sets with a shorter strip (before drive, before pan) or fewer FX bytes
+    // (before master volume and delay sync). Missing bytes keep their defaults.
     int channels = 0;
     int kitBytes = 0;
     int mixBytes = 0;
-    bool withFx = false;
+    int fxBytes = 0;
     if (n == 12 + 8 * kKitVoiceBytes) {
         channels = 8;
         kitBytes = kKitVoiceBytes;
     } else if (n == 12 + kChannels * kKitVoiceBytes) {
         channels = kChannels;
         kitBytes = kKitVoiceBytes;
-    } else if (n == 12 + kChannels * kKitBytesV4 + kFxParams) {
-        channels = kChannels;
-        kitBytes = kKitBytesV4;
-        mixBytes = 4;
-        withFx = true;
-    } else if (n == 12 + kChannels * kKitBytesV5 + kFxParams) {
-        channels = kChannels;
-        kitBytes = kKitBytesV5;
-        mixBytes = 5;
-        withFx = true;
-    } else if (n == 12 + kChannels * kKitBytes + kFxParams) {
-        channels = kChannels;
-        kitBytes = kKitBytes;
-        mixBytes = kMixBytes;
-        withFx = true;
+    } else {
+        const int stripSizes[] = {kMixBytes, 5, 4};
+        const int fxSizes[] = {kFxParams, 16};
+        for (int strip : stripSizes) {
+            for (int fx : fxSizes) {
+                if (channels == 0 && n == 12 + kChannels * (kKitVoiceBytes + strip) + fx) {
+                    channels = kChannels;
+                    kitBytes = kKitVoiceBytes + strip;
+                    mixBytes = strip;
+                    fxBytes = fx;
+                }
+            }
+        }
     }
     if (channels == 0) return false;
     memset(&set, 0, sizeof set);
@@ -152,7 +152,7 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     for (int i = 0; i < kFxParams; ++i) set.fx[i] = fxDefault(i);
     memcpy(set.name, payload, 12);
     for (int i = 0; i < channels; ++i) readKit(payload + 12 + i * kitBytes, set.channels[i], mixBytes);
-    if (withFx) memcpy(set.fx, payload + 12 + channels * kitBytes, kFxParams);
+    if (fxBytes > 0) memcpy(set.fx, payload + 12 + channels * kitBytes, fxBytes);
     if (version == kVersionNoMaster) set.fx[kFxMaster] = fxDefault(kFxMaster);
     return true;
 }

@@ -133,6 +133,7 @@ void CKernel::usbMidiPacket(unsigned, u8* packet, unsigned length, unsigned devi
         event.length = static_cast<uint8_t>(syncLen);
         if (syncLen > 1) event.data1 = packet[1];
         if (syncLen > 2) event.data2 = packet[2];
+        event.timeUs = CTimer::GetClockTicks();
         // Queued, not sent here: the USB send waits for a completion, and this
         // function is already running inside one.
         instance_->syncQueues_[device - 1].push(event);
@@ -168,7 +169,8 @@ void CKernel::attachUsbMidi() {
 }
 
 void CKernel::offerSync(unsigned source, const SyncEvent& event, unsigned nowMs) {
-    const SyncDecision decision = clockBridge_.accept(static_cast<int>(source), event.status, nowMs);
+    const SyncDecision decision =
+        clockBridge_.accept(static_cast<int>(source), event.status, nowMs, event.timeUs);
     if (decision == SyncDecision::Ignore) return;
     if (decision == SyncDecision::NewMaster) {
         if (source == kSerialSyncSource) logger_.Write(kFrom, LogNotice, "midi clock master is DIN");
@@ -201,6 +203,7 @@ void CKernel::pollSerialMidi(unsigned nowMs) {
                 SyncEvent event;
                 event.status = byte;
                 event.length = 1;
+                event.timeUs = CTimer::GetClockTicks();
                 offerSync(kSerialSyncSource, event, nowMs);
             }
             continue;
@@ -250,6 +253,7 @@ void CKernel::Run() {
         // later plug event, and a removed slot has to be picked up again.
         const unsigned nowMs = static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000));
         forwardSync(nowMs);
+        synth_.setTempoTenths(clockBridge_.tempoTenths(CTimer::GetClockTicks()));
         usb_.UpdatePlugAndPlay();
         attachUsbMidi();
         pollSerialMidi(nowMs);

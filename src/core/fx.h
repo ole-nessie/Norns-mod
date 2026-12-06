@@ -8,7 +8,7 @@
 // Each machine feeds them from its MIX page. The lines live in static
 // storage; prepare() only clears them.
 
-constexpr int kFxParams = 16;
+constexpr int kFxParams = 17;
 constexpr int kFxPages = 5;
 constexpr int kMixSlots = 6;
 // Stored order of the channel strip: volume, delay, reverb, chorus, drive, pan.
@@ -16,11 +16,16 @@ constexpr int kMixPan = 5;
 constexpr uint8_t kPanCenter = 64;
 constexpr uint8_t kMixInit[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
 
-// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL.
-// The pages are delay (0-3), reverb (4-7), chorus (8-10), drive (11-14) and master (15).
+// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL / SYNC.
+// The pages are delay (0-3 and 16), reverb (4-7), chorus (8-10), drive (11-14) and master (15).
+// SYNC is the delay page's fifth slot: OFF uses TIME in milliseconds, the
+// others are note lengths at the tempo of the incoming MIDI clock.
 // Master volume is 0.5 dB a step: 0 is off, kMasterUnity is 0 dB, 127 is +18 dB.
 // A limiter after it keeps the output under full scale.
 constexpr int kFxMaster = 15;
+constexpr int kFxDelaySync = 16;
+// Delay length in quarter notes for a SYNC value, or 0 for OFF.
+float delaySyncBeats(uint8_t value);
 constexpr int kFxMasterPage = 4;
 constexpr uint8_t kMasterUnity = 91;
 float masterGain(uint8_t value);
@@ -51,12 +56,20 @@ public:
     void process(const float* dryL, const float* dryR, const float* delaySend, const float* reverbSend,
                  const float* chorusSend, const float* driveSend, float* left, float* right,
                  int frames);
+    // Tempo of the incoming clock in BPM, or 0 when there is none. A synced
+    // delay falls back to TIME while it is 0.
+    void setTempo(float bpm);
     // Lowest limiter gain during the last process() call. 1 means it did nothing.
     float limitFloor() const { return limitFloor_; }
 
 private:
     float sampleRate_ = 48000.0f;
+    void updateDelayTarget();
+
     float delayTarget_ = 1000.0f;
+    float delayTimeSamples_ = 1000.0f;  // from TIME
+    float delayBeats_ = 0.0f;           // from SYNC; 0 is off
+    float tempo_ = 0.0f;
     float delayPos_ = 1000.0f;
     float delayFeedback_ = 0.0f;
     float delayTone_ = 1.0f;

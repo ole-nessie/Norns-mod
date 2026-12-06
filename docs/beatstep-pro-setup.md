@@ -86,7 +86,7 @@ numbers, since the BSP numbers its pads from the bottom row. Top-row pads
 **Play mode: Gate**. The other top-row pads can keep their current notes.
 
 Top-row pads 1-4 open the master effect pages: delay (TIME, FDBK, DTNE,
-DLEV), reverb (SIZE, DECA, RTNE, RLEV), chorus (MODE, DPTH, CLEV) and drive
+DLEV, and SYNC on encoder 9, which locks the delay to the clock's tempo), reverb (SIZE, DECA, RTNE, RLEV), chorus (MODE, DPTH, CLEV) and drive
 (DRV, SAG, TONE, LEV). Top-row pad 8 opens the master volume page (VOL, in dB,
 0.0 is the default; a limiter keeps it from clipping). Encoder 16 turns the
 master volume from any page and shows the master page while you turn it. The same encoders edit the page. A bottom-row page pad
