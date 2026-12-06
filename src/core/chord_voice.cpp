@@ -8,7 +8,7 @@ constexpr float kTwoPi = 6.28318530718f;
 
 const ParamInfo kParams[kParamsPerPage] = {
     {"TYPE", 32}, {"INV", 0}, {"SPRD", 0}, {"WAVE", 64},
-    {"DET", 18}, {"ATK", 0}, {"REL", 48}, {"VOL", 96},
+    {"DET", 18}, {"ATK", 0}, {"REL", 48}, {"VOL", 100},
 };
 
 const char* const kTypes[] = {"OCT", "5TH", "MAJ", "MIN", "SUS", "MA7", "MI7", "DOM"};
@@ -85,7 +85,7 @@ void ChordVoice::updateDerived() {
     atkCoef_ = pole(values_[ATK], sampleRate_);
     relCoef_ = decayCoef(values_[REL], sampleRate_);
     const float vol = values_[VOL] / 127.0f;
-    gain_ = 0.28f * vol * vol;
+    gain_ = 0.45f * vol * vol;
 }
 
 int ChordVoice::allocate(uint8_t note) {
@@ -167,7 +167,9 @@ float ChordVoice::generate(Note& n) {
         }
         sum += s;
     }
-    const float norm = n.count > 0 ? 1.0f / static_cast<float>(n.count) : 0.0f;
+    // Chord notes at different pitches add by power, not by amplitude, so
+    // dividing by the square root keeps a triad about as loud as one note.
+    const float norm = n.count > 0 ? 1.0f / sqrtf(static_cast<float>(n.count)) : 0.0f;
     return sum * norm * n.amp * n.velocity * gain_;
 }
 
