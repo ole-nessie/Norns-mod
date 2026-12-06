@@ -6,7 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- The BeatStep Pro control, storage, clock forwarding, and now the master volume have been built and checked offline. None of it has been tried on the norns itself yet.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume all work on the hardware.
 
 ## Last session (2026-12-05): master volume and limiter
 
@@ -19,10 +19,9 @@ Why: the whole device was quiet on an external sound card. The machines peak at 
 
 ## Open issues and next steps
 
-1. Try the image on the norns: master knob, limiter, autosave restoring the master.
-2. CHORD is about 10 dB under SID and the drums at default settings (gain constant 0.28, divided by note count, VOL default 96). A fix was proposed, not done.
-3. Optional: a gain-reduction readout on the master page, so you can see when the limiter is working.
-4. The scratch checks in `build/` (gitignored) are stale: `controller_check.cpp` still expects pads to select channels and fails 6 checks, with or without this change. Move the checks into the repo and update them.
+1. CHORD is about 10 dB under SID and the drums at default settings (gain constant 0.28, divided by note count, VOL default 96). A fix was proposed, not done.
+2. Optional: a gain-reduction readout on the master page, so you can see when the limiter is working.
+3. The scratch checks in `build/` (gitignored) are stale: `controller_check.cpp` still expects pads to select channels and fails 6 checks, with or without this change. Move the checks into the repo and update them.
 
 ## Build, run, test
 

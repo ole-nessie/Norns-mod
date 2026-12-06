@@ -226,4 +226,4 @@ The clock path adds the main-loop delay, including the OLED transfer every 33 ms
 
 CHORD is quieter than the other machines at default settings (about 0.11 peak against SID's 0.38): a 0.28 gain constant, the sum divided by the note count, and VOL starting at 96. Not changed yet.
 
-Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, and clock path were built and the kernel image was produced; treat a pass on the norns itself as still the thing to confirm after copying `dist/sdcard/` to the card.
+Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, clock path and master volume were tried on the norns on 2026-12-06 and work.
