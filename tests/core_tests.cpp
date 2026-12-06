@@ -199,15 +199,46 @@ void testClock() {
     expect(!bridge.playing(3003), "clock: stop");
 }
 
+// A small in-memory card: up to 32 files of one preset each.
 class MemoryStorage : public Storage {
 public:
     bool ready() const override { return true; }
-    bool read(const char*, uint8_t*, int, int*) override { return false; }
-    bool write(const char*, const uint8_t*, int) override {
+    bool read(const char* name, uint8_t* buf, int cap, int* len) override {
+        *len = 0;
+        const File* f = find(name);
+        if (!f || f->len > cap) return false;
+        memcpy(buf, f->data, f->len);
+        *len = f->len;
+        return true;
+    }
+    bool write(const char* name, const uint8_t* buf, int len) override {
         ++writes;
+        File* f = find(name);
+        if (!f && count < 32) {
+            f = &files[count++];
+            strncpy(f->name, name, sizeof f->name - 1);
+        }
+        if (!f || len > kPresetBytes) return false;
+        memcpy(f->data, buf, len);
+        f->len = len;
         return true;
     }
     int writes = 0;
+
+private:
+    struct File {
+        char name[24] = {};
+        uint8_t data[kPresetBytes] = {};
+        int len = 0;
+    };
+    File* find(const char* name) {
+        for (int i = 0; i < count; ++i) {
+            if (!strcmp(files[i].name, name)) return &files[i];
+        }
+        return nullptr;
+    }
+    File files[32];
+    int count = 0;
 };
 
 void testAutosave() {
@@ -296,6 +327,48 @@ void testPan() {
     expect(decodeKit(buf2, n, kit, seq) && kit.mix[kMixPan] == kPanCenter, "kit from before pan loads centred");
 }
 
+// Every channel a SID: 15 x (machine + 24 parameters + 6 strip bytes) + 17 FX
+// commands, more than the 256 the command queue used to hold.
+void fullSidSet(SetData& set) {
+    memcpy(set.name, "FULL", 4);
+    for (int ch = 0; ch < kChannels; ++ch) {
+        KitData& kit = set.channels[ch];
+        memcpy(kit.machine, "SID", 4);
+        kit.count = 24;
+        for (int i = 0; i < 24; ++i) kit.values[i] = static_cast<uint8_t>(10 + ch + i);
+        kit.mix[kMixPan] = static_cast<uint8_t>(ch * 8);
+    }
+    for (int i = 0; i < kFxParams; ++i) set.fx[i] = fxDefault(i);
+}
+
+void expectFullSidSet(Synth& synth, const char* what) {
+    bool ok = true;
+    for (int ch = 0; ch < kChannels; ++ch) {
+        ok &= synth.machineOnChannel(ch) == kMachineSid;
+        ok &= synth.view(ch).value(23) == 10 + ch + 23;
+        ok &= synth.mixValue(ch, kMixPan) == ch * 8;
+    }
+    expect(ok, what);
+}
+
+void testSetLoadFits() {
+    static Rig r;
+    static MemoryStorage disk;
+    static Console console(r.synth, &disk);
+    SetData set;
+    fullSidSet(set);
+    uint8_t buf[kPresetBytes];
+    const int n = encodeSet(set, 1, buf, kPresetBytes);
+    disk.write("set_01.bin", buf, n);
+
+    console.handle({PanelControl::Key, 0, 1}, 0);      // K1: menu
+    console.handle({PanelControl::Encoder, 1, 1}, 0);  // E2: SET LOAD
+    console.handle({PanelControl::Key, 2, 1}, 0);      // K3: open, slot 1
+    console.handle({PanelControl::Key, 2, 1}, 0);      // K3: load
+    r.pump(64);
+    expectFullSidSet(r.synth, "a full set load reaches every channel");
+}
+
 void testMachineList() {
     expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
     bool unique = true;
@@ -315,6 +388,7 @@ int main() {
     testClock();
     testAutosave();
     testPan();
+    testSetLoadFits();
     testMachineList();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

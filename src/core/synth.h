@@ -138,7 +138,8 @@ private:
 
     float sampleRate_;
     MachinePool* pool_ = nullptr;
-    SpscQueue<SynthCommand, 256> commands_;
+    // A full set load is about 15 x (1 + 24 + 6) + 17 commands; leave room for two.
+    SpscQueue<SynthCommand, 1024> commands_;
     MidiQueue* queues_[kMaxQueues] = {};
     int queueCount_ = 0;
     Voice* voices_[kMaxVoices] = {};
