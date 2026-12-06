@@ -6,21 +6,34 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume work. The autosave hold, meters and pan from the same day are not tried on the hardware yet.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. Everything from the 2026-12-06 session below is tested offline only, not yet on the hardware.
 
 ## Last session (2026-12-06)
 
-**Pan per channel.** PAN is the sixth slot of each MIX page (BeatStep Pro encoder 10). Constant power, scaled so the centre sounds exactly as before; hard left or right is +3 dB on that side. The dry signal is panned; effect sends stay mono. It ramps over one block so turning it doesn't click. Stored as channel-strip byte 5 in kits and sets. Saves from before pan load centred (`decodeSet`/`decodeKit` accept the 5-byte strip).
+One commit each, so any of them can be reverted alone:
 
-Earlier the same day: autosave waits while the clock master's transport runs (5 minute safety net), so SD writes no longer stall clock forwarding; CPU and limiter meters on the MASTER page; one machine list in `src/core/machines.h`; `tests/core_tests.cpp` under ctest.
+- **CHORD level** (`b3bb76d`): divides by the square root of the note count, gain 0.45, VOL default 100. A default triad went from about -28 to -18 dB RMS. Saved CHORD kits come out louder too.
+- **Set loads no longer drop commands** (`d7afd13`): the synth command queue held 256; a set of big machines posts up to about 480. Now 1024. This was a real bug: a set with many SID/FM channels lost parameters on load.
+- **Delay follows the clock** (`bfdc913`): SYNC, the fifth delay slot (encoder 9 on that page), picks 1/32 to 1/2 at the clock master's tempo; OFF keeps TIME in ms. The delay page header shows the tempo. Delay line is 2 s.
+- **Program change** (`86ec17a`): on channel 16 loads set N+1; on channels 1-15 loads kit N+1 onto that channel, machine included. MIDI waits (at most 50 ms) until the new sound is in, so a pattern's first notes play the new sound. All sets and kits are cached in RAM at boot (`PresetCache`), so the switch and encoder 6 never read the card.
+- **Kernel stack** (`bce5bce`): the machine pool and MIDI queues are static members now. CKernel on main()'s 128 KB stack went from about 92 KB to 48 KB.
+- **Timed MIDI** (`09765af`): USB and DIN messages carry their arrival time; each plays one audio chunk later at its own sample. Fixed 2.7 ms latency instead of 0-2.7 ms jitter.
 
-Earlier (2026-12-05): master volume (FX slot 15, 0.5 dB steps up to +18 dB) and a peak limiter. Tested on the norns 2026-12-06.
+Earlier the same day: pan per channel, autosave waits while playing, CPU and limiter meters on the MASTER page, one machine list, `tests/core_tests.cpp`. On 2026-12-05: master volume and limiter.
+
+## Test on the norns
+
+1. Program change: on the Octatrack, turn on program change send for pattern changes, channel 16. Save two sets, switch patterns, and listen to the first beat of the new pattern.
+2. Kit by program change on one machine channel.
+3. Delay SYNC with the Octatrack's clock: the header shows the BPM, and echoes stay on the beat when the tempo changes.
+4. Timing: a fast hi-hat pattern should sound steadier; overall latency is 2.7 ms more than before.
+5. CPU on the MASTER page with a full kit, several channels on FM or FM4, and dense patterns. A desktop benchmark of 15 busy channels took about 8% of the budget on a Mac; a Pi 3 is several times slower.
+6. Pan, CHORD level, and BeatStep Pro timing over a long song.
 
 ## Open issues and next steps
 
-1. Try this build on the norns: pan on the MIX page, steady BeatStep Pro time over a long song, and CPU with a full kit (several channels on FM or FM4 is the heaviest case).
-2. CHORD is about 10 dB under SID and the drums at default settings. You decided to leave it for now.
-3. Remaining ideas from the review: a delay time that follows the clock, program change to load sets and kits from the Octatrack, and timestamped notes if you ever hear flams.
+- Nothing from the improvement review is left. If anything above misbehaves on the hardware, each item is its own commit.
+- The Octatrack menu names for program change send are from memory; check them on the unit.
 
 ## Build, run, test
 
@@ -28,16 +41,14 @@ Earlier (2026-12-05): master volume (FX slot 15, 0.5 dB steps up to +18 dB) and 
 cmake -S . -B build && cmake --build build && ./build/drumbox
 scripts/setup-pi.sh   # once
 scripts/build-pi.sh   # writes dist/sdcard/
-```
-
-```sh
 ctest --test-dir build   # tests/core_tests.cpp
 ```
 
 ## Gotchas
 
 - Firmware from before save version 2 rejects version 2 files. Going back to an older image starts that image from defaults, and its saved sets don't show.
-- FX index 15 was unused before but saved as 0, which is why the version bump is needed. Don't reuse a stored byte without one.
-- The drive effect has a small DC offset by design (its fold is biased) and a DC blocker after it. For about a second after power-up the blocker settles, a slow sub-audible drift in both channels. Tests that check for silence must run the synth for a couple of seconds first.
-- The channel strip's stored order (volume, delay, reverb, chorus, drive, pan) is the file order. Append new strip bytes at the end, and add a decode case for the old size.
-- Keep FX and master edits on the audio side (`Synth::post` / controller), like everything else.
+- Sets are recognised by their size: strip of 4, 5 or 6 bytes and 16 or 17 FX bytes. Append new bytes at the end of the strip or the FX block and add the old size to `decodeSet`/`decodeKit`. Never reuse a stored byte.
+- CKernel lives on the stack. New large buffers go in static storage (`static` members, or file scope as in `fx.cpp` and `gPresets`).
+- MIDI waits behind a program change until `Console::servicePrograms` posts `ProgramDone`. Call `servicePrograms` on every main-loop pass.
+- The drive effect has a small DC offset by design and a DC blocker after it. For about a second after power-up the blocker settles in both channels. Tests that check for silence must run the synth for a couple of seconds first.
+- Keep edits on the audio side (`Synth::post` / controller), like everything else.
