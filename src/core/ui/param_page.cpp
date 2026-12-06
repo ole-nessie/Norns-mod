@@ -66,7 +66,13 @@ void drawCells(Canvas& c, const PageState& s, const ParamInfo* params, int count
         if (kind == Cells::Fx) text = formatFxValue(fxParamIndex(s.page, i), s.values[i], buf);
         else text = formatMixValue(mixStoreIndex(i), s.values[i], buf);
         if (!text) text = formatNumber(s.values[i], number);
-        drawCell(c, i, params[i].name, text, s.values[i], i == s.lastTouched);
+        uint8_t bar = s.values[i];
+        if (kind == Cells::Fx) {
+            // Channel numbers fill the bar over their own range.
+            const int max = fxMax(fxParamIndex(s.page, i));
+            bar = static_cast<uint8_t>(bar * 127 / max);
+        }
+        drawCell(c, i, params[i].name, text, bar, i == s.lastTouched);
     }
 }
 
@@ -183,11 +189,9 @@ bool PageView::update(Canvas& canvas, uint32_t nowMs) {
     if (synth_.editingFx()) {
         state.master = true;
         state.page = synth_.fxPage();
-        const int first = fxParamIndex(state.page, 0);
         const int slots = fxSlots(state.page);
         for (int i = 0; i < slots; ++i) state.values[i] = synth_.fxValue(fxParamIndex(state.page, i));
-        const int touched = synth_.fxTouched();
-        state.lastTouched = touched < first || touched >= first + slots ? -1 : touched - first;
+        state.lastTouched = fxSlotOf(state.page, synth_.fxTouched());
         if (state.page == 0) state.tempoTenths = static_cast<int>(synth_.tempoTenths());
         if (state.page == kFxMasterPage) {
             state.load = synth_.loadPercent();

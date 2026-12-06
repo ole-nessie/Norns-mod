@@ -5,6 +5,11 @@
 
 #include "controller.h"
 
+namespace {
+// Drum-mapped pads play their channel at the pitch the drum machines are tuned to.
+constexpr uint8_t kDrumMapNote = 60;
+}  // namespace
+
 Synth::Synth(float sampleRate) : sampleRate_(sampleRate) {
     fxUnit_.prepare(sampleRate_);
     for (int ch = 0; ch < kChannels; ++ch) {
@@ -171,9 +176,8 @@ void Synth::moveSlot(int delta) {
     if (__atomic_load_n(&editingFx_, __ATOMIC_RELAXED)) {
         const int page = __atomic_load_n(&fxPage_, __ATOMIC_RELAXED);
         const int count = fxSlots(page);
-        const int origin = fxParamIndex(page, 0);
-        int slot = __atomic_load_n(&fxTouched_, __ATOMIC_RELAXED) - origin;
-        if (slot < 0 || slot >= count) slot = 0;
+        int slot = fxSlotOf(page, __atomic_load_n(&fxTouched_, __ATOMIC_RELAXED));
+        if (slot < 0) slot = 0;
         slot += delta > 0 ? 1 : -1;
         if (slot < 0) slot = count - 1;
         if (slot >= count) slot = 0;
@@ -236,8 +240,9 @@ void Synth::perform(const SynthCommand& command) {
         }
         case SynthOp::SetFx:
             if (command.a < kFxParams) {
-                __atomic_store_n(&fx_[command.a], command.c, __ATOMIC_RELAXED);
-                fxUnit_.setParam(command.a, command.c);
+                const uint8_t value = command.c > fxMax(command.a) ? fxMax(command.a) : command.c;
+                __atomic_store_n(&fx_[command.a], value, __ATOMIC_RELAXED);
+                fxUnit_.setParam(command.a, value);
                 markEdited();
             }
             break;
@@ -306,7 +311,7 @@ void Synth::nudgeFocusedParam(int slot, int delta) {
         const int index = fxParamIndex(page, slot);
         int value = __atomic_load_n(&fx_[index], __ATOMIC_RELAXED) + delta;
         if (value < 0) value = 0;
-        if (value > 127) value = 127;
+        if (value > fxMax(index)) value = fxMax(index);
         __atomic_store_n(&fx_[index], static_cast<uint8_t>(value), __ATOMIC_RELAXED);
         fxUnit_.setParam(index, static_cast<uint8_t>(value));
         __atomic_store_n(&fxTouched_, index, __ATOMIC_RELAXED);
@@ -361,23 +366,33 @@ void Synth::handle(const MidiMessage& msg) {
     __atomic_store_n(&midiCount_, midi, __ATOMIC_RELAXED);
     if (applyController(*this, msg)) return;
 
-    const int ch = msg.channel();
+    int ch = msg.channel();
     if (ch < 0 || ch >= kChannels) return;
     if (msg.type() == 0xC0) {
         // Program 0 is kit 1. An empty channel takes a kit too.
         requestKit(ch, msg.data1 + 1);
         return;
     }
+    uint8_t note = msg.data1;
+    const bool isNote = msg.type() == 0x90 || msg.type() == 0x80;
+    if (isNote && ch + 1 == fx_[kFxDrumIn]) {
+        // Drum map: pad N plays channel PAD1 + N at the machine's own pitch.
+        const int pad = note - kDrumFirstNote;
+        if (pad < 0 || pad >= kDrumPads) return;
+        ch = fx_[kFxDrumStart] + pad;
+        if (ch >= kChannels) return;
+        note = kDrumMapNote;
+    }
     Voice* voice = voices_[ch];
     if (!voice) return;
     VoiceView& view = views_[ch];
 
     if (msg.type() == 0x90 && msg.data2 > 0) {
-        lastNote_[ch] = msg.data1;
-        voice->noteOn(msg.data1, msg.data2 / 127.0f);
+        lastNote_[ch] = note;
+        voice->noteOn(note, msg.data2 / 127.0f);
         __atomic_store_n(&view.triggerCount_, view.triggerCount_ + 1, __ATOMIC_RELAXED);
-    } else if (msg.type() == 0x80 || msg.type() == 0x90) {
-        voice->noteOff(msg.data1);
+    } else if (isNote) {
+        voice->noteOff(note);
     } else if (msg.type() == 0xB0) {
         // All Sound Off and All Notes Off release held notes on every channel.
         if (msg.data1 == 120 || msg.data1 == 123) {

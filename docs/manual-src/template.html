@@ -102,7 +102,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
 </header>
 
 <nav class="toc" aria-label="Sections"><div class="wrap">
-  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
+  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#drums">BeatStep Pro drums</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
 </div></nav>
 
 <main>
@@ -144,7 +144,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <figure class="shot"><img src="{{img:kit}}" alt="EFM DR channel showing the kit name EFM SD in the header"><figcaption>After a kit load, the header shows the kit name.</figcaption></figure>
     <figure class="shot"><img src="{{img:mix}}" alt="MIX page with DLY, REV, CHO, DRV, VOL and PAN"><figcaption>MIX: the four effect sends, volume and pan.</figcaption></figure>
     <figure class="shot"><img src="{{img:delay}}" alt="Delay page with TIME, FDBK, DTNE, DLEV, SYNC and the incoming tempo 124.0BPM"><figcaption>Delay: the header shows the clock's tempo when one comes in.</figcaption></figure>
-    <figure class="shot"><img src="{{img:master}}" alt="Master page: VOL +6.0, CPU 37 percent, LIMIT -2.5 dB"><figcaption>Master: volume in dB, audio load and limiter.</figcaption></figure>
+    <figure class="shot"><img src="{{img:master}}" alt="Master page: VOL +6.0, DRUM CH11, PAD1 CH1, CPU 37 percent, LIMIT -2.5 dB"><figcaption>Master: volume in dB, the drum map, audio load and limiter.</figcaption></figure>
     <figure class="shot"><img src="{{img:menu}}" alt="Menu with SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX"><figcaption>The menu, opened with K1.</figcaption></figure>
     <figure class="shot"><img src="{{img:setsave}}" alt="Set save screen with a slot number and a name"><figcaption>Saving a set: E1 slot, E2 letter position, E3 letter.</figcaption></figure>
   </div>
@@ -164,7 +164,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <tr><td class="k"><span class="dot nav"></span>Buttons 1–15</td><td>Show channel 1–15</td><td>Also leaves an effect page.</td></tr>
       <tr><td class="k"><span class="dot master"></span>Button 16</td><td>Panic</td><td>Releases every held note on every channel. Delay and reverb tails ring on.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Top pads 1–4</td><td>Delay, reverb, chorus, drive</td><td>Opens that master effect's page. The encoders then edit it.</td></tr>
-      <tr><td class="k"><span class="dot nav"></span>Top pad 8</td><td>Master page</td><td>Master volume, audio load and limiter.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Top pad 8</td><td>Master page</td><td>Master volume, the <a href="#drums">drum map</a>, audio load and limiter.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Bottom pads 1–3</td><td>Machine pages 1–3</td><td>A pad past the machine's last page does nothing.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Bottom pad 4</td><td>MIX</td><td>The channel strip: sends, volume, pan.</td></tr>
       <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received.</td></tr>
@@ -256,7 +256,8 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <h3>Master volume and limiter (top pad 8, encoder 16)</h3>
       <p>VOL goes from OFF up to <b>+18 dB</b> in 0.5 dB steps; 0.0 is the default. A limiter after it keeps the output just under full scale, so you can turn up for a quiet sound card without clipping. Pushed hard, it pumps: back off a little if the mix starts breathing.</p>
       <p><b>CPU</b> on the same page is the audio time used, as a percentage of the time available. Near 100% you will hear dropouts. <b>LIMIT</b> shows how far the limiter is turning the sound down. Both hold their peak for about a second.</p>
-      <p>The master volume belongs to your room, not your song: it is kept at power-up, and loading a set leaves it alone.</p>
+      <p>DRUM and PAD1 on the same page set up the <a href="#drums">drum map</a>.</p>
+      <p>The master volume and the drum map belong to your setup, not your song: they are kept at power-up, and loading a set leaves them alone.</p>
     </div>
     <div>
       <h3>Master effects (top pads 1–4)</h3>
@@ -310,6 +311,57 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   </div>
 </div></section>
 
+<section id="drums"><div class="wrap">
+  <h2>Drums from the BeatStep Pro</h2>
+  <p>The BeatStep Pro's drum sequencer sends every pad on one MIDI channel, a different note for each pad. The <b>drum map</b> spreads those pads over the drumbox channels: each pad plays its own channel, with that channel's machine, kit, mix and pan. Sequencers 1 and 2 play other machines on their own channels at the same time.</p>
+  <figure class="shot" style="margin:0 0 16px">
+    <div class="devbox">{{DRUMS}}</div>
+    <figcaption>Drum mode with PAD1 at channel 1. Pad 1 is the bottom-left pad. Pad 16 has no channel to play.</figcaption>
+  </figure>
+  <div class="two">
+    <div>
+      <h3>On the drumbox</h3>
+      <ol class="steps">
+        <li>Press top pad 8 (or turn encoder 16) for the MASTER page.</li>
+        <li>Turn encoder 2 to set <b>DRUM</b> to the drum sequencer's channel, for example CH11. OFF turns the map off.</li>
+        <li>Turn encoder 3 to set <b>PAD1</b>, the channel pad 1 plays. The other pads follow in order.</li>
+        <li>Give each channel a pad will play a machine, by encoder 5 or a kit with encoder 6.</li>
+      </ol>
+      <p>On the norns, E2 goes to the MASTER page, K2/K3 pick the cell and E3 turns it.</p>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Cell</th><th>Values</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td class="k">DRUM</td><td>OFF, CH1–CH15</td><td>The channel whose notes are spread over the pads. Off by default.</td></tr>
+          <tr><td class="k">PAD1</td><td>CH1–CH15</td><td>The channel pad 1 plays. Pad 2 plays the next one, and so on up to channel 15.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Shared or separate drums</h3>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Setup</th><th>Octatrack plays</th><th>Drum pads play</th><th>PAD1</th></tr></thead>
+        <tbody>
+          <tr><td>Shared kit</td><td>channels 1–8</td><td>channels 1–8, the same sounds</td><td class="n">CH1</td></tr>
+          <tr><td>Separate kits</td><td>channels 1–4</td><td>channels 5–15, their own sounds</td><td class="n">CH5</td></tr>
+        </tbody>
+      </table></div>
+      <p>Each pad plays its channel at note 60, the pitch the drum machines are tuned to, so TUNE sets the pitch. Velocity comes through. Notes on the drum channel outside 36–51 are dropped. The drum channel can still hold a machine of its own: a pad that maps onto it plays it.</p>
+    </div>
+    <div>
+      <h3>On the BeatStep Pro</h3>
+      <p>In Arturia MIDI Control Center, with the BeatStep Pro connected:</p>
+      <ol class="steps">
+        <li>Set the <b>drum sequencer's MIDI channel</b> to 11, the same as DRUM. Never 16: that is the Control Mode channel, and its pads use the same notes.</li>
+        <li>Check the <b>drum pad notes</b>: pad 1 (bottom left) to pad 16 must send C1 to D#2, notes 36 to 51, in order. This is the BeatStep Pro's default.</li>
+        <li>Set <b>sequencer 1</b> to channel 9 and <b>sequencer 2</b> to channel 10, or any channels away from the Octatrack's and the drum pads'. Out of the box they send on channels 1 and 2, which would play the kit.</li>
+        <li>Set the <b>sync source</b> to USB, so it follows the Octatrack's clock through the norns.</li>
+        <li>Send the settings to the BeatStep Pro.</li>
+      </ol>
+      <p>Then press <kbd>DRUM</kbd> on the BeatStep Pro to program the drum pattern, <kbd>SEQ1</kbd> or <kbd>SEQ2</kbd> for the melodic ones, and <kbd>CNTRL/SEQ</kbd> for Control Mode to edit the sounds. All three sequencers keep playing in Control Mode. In Drum mode the pads also play the drumbox live.</p>
+      <div class="note"><p><b>A suggested split.</b> Octatrack tracks on channels 1–8. Drum pads with PAD1 at CH1 share that kit, or PAD1 at CH5 for a second kit. Sequencer 1 on channel 9 plays 303 or SID, sequencer 2 on channel 10 plays CHORD or FM4. Make sure the drum pads and sequencers don't land on the same channels.</p></div>
+      <p>The menu names in MIDI Control Center differ between versions. Look for the sequencer and drum channel settings in the device settings, and the pad notes in the drum section.</p>
+    </div>
+  </div>
+</div></section>
+
 <section id="octatrack"><div class="wrap two">
   <div>
     <h2>Playing from the Octatrack</h2>
@@ -320,7 +372,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <tr><td>Octatrack tracks 1–8</td><td class="n">1–8</td><td>The kit</td></tr>
         <tr><td>BeatStep Pro sequencer 1</td><td class="n">9</td><td>303, SID or FM</td></tr>
         <tr><td>BeatStep Pro sequencer 2</td><td class="n">10</td><td>CHORD or FM4</td></tr>
-        <tr><td>BeatStep Pro drums</td><td class="n">11</td><td>One drum machine, a note per pad</td></tr>
+        <tr><td>BeatStep Pro drums</td><td class="n">11</td><td>Channels 1–15 through the <a href="#drums">drum map</a>, a channel per pad</td></tr>
         <tr><td>BeatStep Pro Control Mode</td><td class="n">16</td><td>Knobs and buttons</td></tr>
       </tbody>
     </table></div>
@@ -347,6 +399,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <thead><tr><th>Message</th><th>Channel</th><th>Does</th></tr></thead>
     <tbody>
       <tr><td class="k">Note on / off</td><td class="n">1–15</td><td>Plays the machine. Velocity scales the level. Drums: the note is pitch around 60.</td></tr>
+      <tr><td class="k">Notes 36–51</td><td class="n">DRUM</td><td>With the drum map on: pad N plays channel PAD1 + N − 1 at note 60. Other notes on that channel are dropped.</td></tr>
       <tr><td class="k">CC 16–39</td><td class="n">1–15</td><td>Machine parameter, index = CC − 16. Brings that channel and page to the screen.</td></tr>
       <tr><td class="k">CC 120, CC 123</td><td class="n">any</td><td>Releases every held note.</td></tr>
       <tr><td class="k">Program change</td><td class="n">1–15</td><td>Loads kit N+1 on that channel.</td></tr>
@@ -397,6 +450,8 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <tr><td>A knob change undone on the next trig</td><td>That CC is assigned on the Octatrack, which resends its own value. Unassign it there or turn it there.</td></tr>
         <tr><td>Stuck notes</td><td>Number button 16 (panic).</td></tr>
         <tr><td>NO SD on the screen</td><td>The card did not mount. Sound works; saving does not.</td></tr>
+        <tr><td>BeatStep Pro drum pads play nothing</td><td>DRUM on the master page must match the drum sequencer's channel. The pads must send notes 36–51. The channel the pad maps to needs a machine; pads past channel 15 are silent.</td></tr>
+        <tr><td>Drum pads all play one sound at different pitches</td><td>The drum map is OFF. Set DRUM on the master page to the drum sequencer's channel.</td></tr>
         <tr><td>Delay does not follow the tempo</td><td>No clock is coming in (no BPM on the delay page), or SYNC is OFF.</td></tr>
       </tbody>
     </table></div>

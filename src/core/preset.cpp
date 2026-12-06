@@ -121,7 +121,7 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     if (!decode(src, len, kKindSet, &payload, &n, &sequence, &version)) return false;
     // 8- and 15-channel saves from before the channel strip still load, as do
     // sets with a shorter strip (before drive, before pan) or fewer FX bytes
-    // (before master volume and delay sync). Missing bytes keep their defaults.
+    // (before master volume, delay sync and the drum map). Missing bytes keep their defaults.
     int channels = 0;
     int kitBytes = 0;
     int mixBytes = 0;
@@ -134,7 +134,7 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
         kitBytes = kKitVoiceBytes;
     } else {
         const int stripSizes[] = {kMixBytes, 5, 4};
-        const int fxSizes[] = {kFxParams, 16};
+        const int fxSizes[] = {kFxParams, 17, 16};
         for (int strip : stripSizes) {
             for (int fx : fxSizes) {
                 if (channels == 0 && n == 12 + kChannels * (kKitVoiceBytes + strip) + fx) {

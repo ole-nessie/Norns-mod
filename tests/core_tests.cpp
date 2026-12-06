@@ -425,7 +425,7 @@ void testTempoAndSyncedDelay() {
     set.fx[kFxDelaySync] = 99;
     uint8_t file[kPresetBytes];
     int n = encodeSet(set, 1, file, kPresetBytes);
-    n = truncatePayload(file, n, 1);
+    n = truncatePayload(file, n, kFxParams - 16);
     SetData out;
     uint32_t seq = 0;
     expect(decodeSet(file, n, out, seq) && out.fx[kFxDelaySync] == 0, "set from before SYNC loads it OFF");
@@ -556,6 +556,87 @@ void testMachineList() {
 
 }  // namespace
 
+// Drum map: notes 36-51 on the DRUM channel play channels PAD1, PAD1+1, ...
+void testDrumMap() {
+    char buf[8];
+    expect(!strcmp(formatFxValue(kFxDrumIn, 0, buf), "OFF"), "drum map: 0 is off");
+    expect(!strcmp(formatFxValue(kFxDrumIn, 11, buf), "CH11"), "drum map: input channel shows CH11");
+    expect(!strcmp(formatFxValue(kFxDrumStart, 0, buf), "CH1"), "drum map: PAD1 is 1-based on screen");
+    expect(fxSlots(kFxMasterPage) == 3 && fxParamIndex(kFxMasterPage, 1) == kFxDrumIn &&
+               fxParamIndex(kFxMasterPage, 2) == kFxDrumStart,
+           "drum map: DRUM and PAD1 follow VOL on the master page");
+
+    static Rig r;
+    Synth& s = r.synth;
+    s.perform({SynthOp::SetMachine, 4, static_cast<int8_t>(kMachine808), 0});  // channel 5
+    // Off by default: channel 11 notes go to channel 11 as before.
+    r.send(0x9A, 36, 100);
+    expect(s.view(0).triggerCount() == 0, "drum map: off by default");
+
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 11});
+    s.perform({SynthOp::SetFx, kFxDrumStart, 0, 0});
+    r.send(0x9A, 36, 100);  // pad 1
+    r.send(0x8A, 36, 0);
+    r.send(0x9A, 37, 100);  // pad 2
+    expect(s.view(0).triggerCount() == 1 && s.view(1).triggerCount() == 1, "drum map: pads 1 and 2 play channels 1 and 2");
+    r.send(0x9A, 35, 100);
+    r.send(0x9A, 52, 100);
+    expect(s.view(0).triggerCount() == 1 && s.view(1).triggerCount() == 1, "drum map: notes outside 36-51 are dropped");
+
+    // PAD1 at channel 5: pad 1 plays channel 5, pad 12 would be channel 16 and plays nothing.
+    s.perform({SynthOp::SetFx, kFxDrumStart, 0, 4});
+    r.send(0x9A, 36, 100);
+    r.send(0x9A, 47, 100);
+    expect(s.view(4).triggerCount() == 1 && s.view(0).triggerCount() == 1, "drum map: offset moves pad 1");
+
+    // Values past the channel range are clamped, from an encoder or a file.
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 90});
+    expect(s.fxValue(kFxDrumIn) == kChannels, "drum map: input clamps to channel 15");
+    s.perform({SynthOp::FocusFx, 1, 0, 0});
+    s.perform({SynthOp::PageDelta, 0, kFxMasterPage, 0});
+    s.perform({SynthOp::Nudge, 2, 50, 0});
+    expect(s.fxValue(kFxDrumStart) == kChannels - 1, "drum map: PAD1 stops at channel 15");
+    expect(s.focusedSlot() == 2, "drum map: the edited cell is the highlighted one");
+
+    // A set load keeps the drum map; it belongs to the setup, like master volume.
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    SetData set;
+    fullSidSet(set);
+    set.fx[kFxDrumIn] = 3;
+    uint8_t file[kPresetBytes];
+    disk.write("set_02.bin", file, encodeSet(set, 1, file, kPresetBytes));
+    console.loadStartup();  // reads the card into the cache
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 11});
+    r.queue.push({0xC0 | kCtl, 1, 0});
+    r.pump();
+    console.servicePrograms();
+    for (int i = 0; i < 8; ++i) r.pump(256);
+    expectFullSidSet(s, "drum map: the set loaded");
+    expect(s.fxValue(kFxDrumIn) == 11, "drum map: a set load leaves it alone");
+
+    // A set saved before the drum map (17 FX bytes) still loads, map off.
+    set.fx[kFxDrumIn] = 0;
+    const int n = encodeSet(set, 2, file, kPresetBytes);
+    const int shorter = truncatePayload(file, n, 2);
+    SetData out;
+    uint32_t seq = 0;
+    expect(decodeSet(file, shorter, out, seq) && out.fx[kFxDrumIn] == 0 && out.fx[kFxDelaySync] == set.fx[kFxDelaySync],
+           "drum map: a set from before it loads");
+}
+
+// K2/K3 on the delay page reach SYNC, the fifth cell, and wrap from it to TIME.
+void testFxSlots() {
+    static Rig r;
+    Synth& s = r.synth;
+    s.perform({SynthOp::FocusFx, 1, 0, 0});
+    for (int i = 0; i < 4; ++i) s.perform({SynthOp::MoveSlot, 0, 1, 0});
+    expect(s.fxTouched() == kFxDelaySync && s.focusedSlot() == 4, "fx slots: K3 reaches SYNC");
+    s.perform({SynthOp::MoveSlot, 0, 1, 0});
+    expect(s.fxTouched() == 0, "fx slots: K3 wraps from SYNC to TIME");
+}
+
 int main() {
     testRelative();
     testController();
@@ -569,6 +650,8 @@ int main() {
     testProgramChange();
     testTimedNotes();
     testMachineList();
+    testDrumMap();
+    testFxSlots();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;
 }

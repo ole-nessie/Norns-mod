@@ -127,10 +127,10 @@ void Console::arm(uint32_t nowMs) {
 
 void Console::applySet(const SetData& set, bool focusFirst) {
     for (int ch = 0; ch < kChannels; ++ch) applyKit(ch, set.channels[ch]);
-    // Master volume belongs to the room, not the set: loading a set leaves it alone.
+    // Master volume and the drum map belong to the room, not the set: loading a set leaves them alone.
     // The autosave (loadStartup) still restores it.
     for (int i = 0; i < kFxParams; ++i) {
-        if (i == kFxMaster) continue;
+        if (fxIsSetup(i)) continue;
         send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
     }
     if (focusFirst) send({SynthOp::FocusChannel, 0, 0, 0});
@@ -442,10 +442,7 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
         } else if (encoder && event.index == 1) {
             send({SynthOp::PageDelta, 0, event.delta, 0});
         } else if (encoder && event.index == 2) {
-            const int page = synth_.focusedPage();
-            int slot = synth_.view(synth_.focusedChannel()).lastTouched() - page * kParamsPerPage;
-            if (slot < 0 || slot >= kParamsPerPage) slot = 0;
-            send({SynthOp::Nudge, static_cast<uint8_t>(slot), event.delta, 0});
+            send({SynthOp::Nudge, static_cast<uint8_t>(synth_.focusedSlot()), event.delta, 0});
         }
         return;
     }

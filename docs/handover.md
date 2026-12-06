@@ -201,6 +201,8 @@ Pan is stored with the channel, in kits and sets, as stored byte 5 (`kMixPan`).
 
 The machines leave a lot of headroom: alone, at their defaults, they peak between about 0.1 (CHORD, 303, FM4) and 0.4 (EFM DR, SID) of full scale. The master volume (`kFxMaster`, FX index 15, page `MASTER`) is the make-up gain. It moves in 0.5 dB steps: 0 is off, 91 (`kMasterUnity`) is 0 dB and the default, and 127 is +18 dB. The OLED shows the value in dB.
 
+The master page has two more cells, the drum map: DRUM (`kFxDrumIn`, FX index 17; 0 is off, 1-15 a channel) and PAD1 (`kFxDrumStart`, index 18; 0-based channel). Notes 36-51 on the DRUM channel play channel PAD1 + (note - 36) at note 60, in `Synth::handle`; other notes on that channel are dropped, and CCs and program changes on it act on that channel as usual. `fxMax` clamps both to the channel range. Like master volume (`fxIsSetup`), set loads skip them and the autosave keeps them. Sets with 17 or 16 FX bytes still load, drum map off. BeatStep Pro encoders 2 and 3 edit them on the master page.
+
 The master page also shows two meters on its lower row: CPU, the audio render time as a percentage of the time each callback covers (100% means dropouts), and LIMIT, the limiter's gain reduction. Both hold their peak and fall back over about a second.
 
 After the master gain, a stereo-linked peak limiter in `MixFx::process` holds the output at 0.97 of full scale (instant attack, 150 ms release). At 0 dB it does nothing until the mix would have clipped, so the old sound is unchanged. Pushed hard, it pumps; back the master off if a mix starts breathing.

@@ -21,7 +21,7 @@ int main(){
   { PageState s; s.voice=pool.voice(1,kMachineSid); s.midiChannel=1; s.strip=true; s.page=3;
     uint8_t v[6]={20,40,0,0,110,34}; memcpy(s.values,v,6); s.lastTouched=5; Canvas c; drawParamPage(c,s); dump(c,"mix"); }
   { PageState s; s.master=true; s.page=0; uint8_t v[5]={96,72,100,90,70}; memcpy(s.values,v,5); s.lastTouched=4; s.tempoTenths=1240; Canvas c; drawParamPage(c,s); dump(c,"delay"); }
-  { PageState s; s.master=true; s.page=kFxMasterPage; s.values[0]=103; s.lastTouched=0; s.load=37; s.limitTenths=25; Canvas c; drawParamPage(c,s); dump(c,"master"); }
+  { PageState s; s.master=true; s.page=kFxMasterPage; s.values[0]=103; s.values[1]=11; s.values[2]=0; s.lastTouched=1; s.load=37; s.limitTenths=25; Canvas c; drawParamPage(c,s); dump(c,"master"); }
   { static Synth synth(48000); synth.setPool(&pool); synth.perform({SynthOp::SetMachine,0,(int8_t)kMachineEfmDrum,0});
     static NoDisk disk; static Console con(synth,&disk); Canvas c;
     con.handle({PanelControl::Key,0,1},0); con.update(c,0); dump(c,"menu");

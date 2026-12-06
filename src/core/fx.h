@@ -8,7 +8,7 @@
 // Each machine feeds them from its MIX page. The lines live in static
 // storage; prepare() only clears them.
 
-constexpr int kFxParams = 17;
+constexpr int kFxParams = 19;
 constexpr int kFxPages = 5;
 constexpr int kMixSlots = 6;
 // Stored order of the channel strip: volume, delay, reverb, chorus, drive, pan.
@@ -16,14 +16,28 @@ constexpr int kMixPan = 5;
 constexpr uint8_t kPanCenter = 64;
 constexpr uint8_t kMixInit[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
 
-// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL / SYNC.
-// The pages are delay (0-3 and 16), reverb (4-7), chorus (8-10), drive (11-14) and master (15).
+// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL / SYNC / DRUM PAD1.
+// The pages are delay (0-3 and 16), reverb (4-7), chorus (8-10), drive (11-14) and master (15, 17, 18).
 // SYNC is the delay page's fifth slot: OFF uses TIME in milliseconds, the
 // others are note lengths at the tempo of the incoming MIDI clock.
 // Master volume is 0.5 dB a step: 0 is off, kMasterUnity is 0 dB, 127 is +18 dB.
 // A limiter after it keeps the output under full scale.
 constexpr int kFxMaster = 15;
 constexpr int kFxDelaySync = 16;
+// Drum map, on the master page: notes 36-51 arriving on channel DRUM (0 is
+// off, 1-15 a channel) play channels PAD1, PAD1+1, ... at note 60, one pad
+// per channel. PAD1 is stored 0-based. Like master volume, they belong to the
+// setup rather than the song: set loads leave them alone.
+constexpr int kFxDrumIn = 17;
+constexpr int kFxDrumStart = 18;
+constexpr int kDrumFirstNote = 36;
+constexpr int kDrumPads = 16;
+// Master volume and the drum map: kept by autosave, skipped by set loads.
+bool fxIsSetup(int index);
+// Highest value a parameter takes: 127, or fewer for the drum map's channel numbers.
+uint8_t fxMax(int index);
+// Slot of a parameter on a page, or -1 when it is not on that page.
+int fxSlotOf(int page, int index);
 // Delay length in quarter notes for a SYNC value, or 0 for OFF.
 float delaySyncBeats(uint8_t value);
 constexpr int kFxMasterPage = 4;

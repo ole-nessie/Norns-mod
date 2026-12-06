@@ -84,7 +84,7 @@ def bsp_svg():
 
     pads = [
         [('Delay', 'effect page', 'nav'), ('Reverb', 'effect page', 'nav'), ('Chorus', 'effect page', 'nav'),
-         ('Drive', 'effect page', 'nav'), ('', '', 'off'), ('', '', 'off'), ('', '', 'off'), ('Master', 'volume page', 'nav')],
+         ('Drive', 'effect page', 'nav'), ('', '', 'off'), ('', '', 'off'), ('', '', 'off'), ('Master', 'vol · drum map', 'nav')],
         [('Page 1', 'machine', 'nav'), ('Page 2', 'machine', 'nav'), ('Page 3', 'machine', 'nav'),
          ('Mix', 'vol · pan · sends', 'nav'), ('', '', 'off'), ('', '', 'off'), ('', '', 'off'), ('Audition', 'hold to play', 'sound')],
     ]
@@ -132,8 +132,32 @@ def norns_svg():
     o.append('</svg>')
     return '\n'.join(o)
 
+def drum_svg():
+    # The sixteen pads in Drum mode, bottom row first, with the channel each
+    # plays when the drum map's PAD1 is channel 1.
+    W, H = 1000, 300
+    o = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="BeatStep Pro drum pads: the bottom row, pads 1 to 8, play channels 1 to 8; '
+         'the top row, pads 9 to 15, play channels 9 to 15; pad 16 plays nothing" class="dev">']
+    o.append(f'<rect x="8" y="8" width="{W - 16}" height="{H - 16}" rx="20" fill="#1c1d20" stroke="#34363b" stroke-width="2"/>')
+    o.append(t(40, 40, 'Drum mode, PAD1 = CH1', 14, '#b9bbc0', 600, 'start'))
+    for r in range(2):
+        y = 60 + r * 112
+        for i in range(8):
+            pad = (1 - r) * 8 + i + 1
+            note = 35 + pad
+            x = 40 + i * 116
+            on = pad <= 15
+            g = G['sound'] if on else G['off']
+            fill = f'color-mix(in srgb, {G["sound"]} 20%, #1c1d20)' if on else '#232529'
+            o.append(f'<rect x="{x}" y="{y}" width="104" height="96" rx="10" style="fill:{fill}" stroke="{g}" stroke-width="2"/>')
+            o.append(t(x + 52, y + 26, f'Pad {pad}', 13, '#d4d5d8', 600))
+            o.append(t(x + 52, y + 56, f'CH{pad}' if on else '—', 20, '#ffffff' if on else '#6d7077', 700))
+            o.append(t(x + 52, y + 80, f'note {note}', 11.5, '#b9bbc0'))
+    o.append('</svg>')
+    return '\n'.join(o)
+
 tpl = open(HERE + '/template.html').read()
-tpl = tpl.replace('{{BSP}}', bsp_svg()).replace('{{NORNS}}', norns_svg())
+tpl = tpl.replace('{{BSP}}', bsp_svg()).replace('{{NORNS}}', norns_svg()).replace('{{DRUMS}}', drum_svg())
 for k, v in screens.items():
     tpl = tpl.replace('{{img:' + k + '}}', v)
 assert '{{' not in tpl, tpl[tpl.index('{{'):tpl.index('{{') + 40]

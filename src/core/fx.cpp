@@ -1,5 +1,7 @@
 #include "fx.h"
 
+#include "machines.h"
+
 #include <math.h>
 
 namespace {
@@ -43,8 +45,8 @@ const ParamInfo kFxDrive[4] = {
     {"DRV", 80}, {"SAG", 70}, {"TONE", 96}, {"LEV", 88},
 };
 
-const ParamInfo kFxMasterVol[1] = {
-    {"VOL", kMasterUnity},
+const ParamInfo kFxMasterVol[3] = {
+    {"VOL", kMasterUnity}, {"DRUM", 0}, {"PAD1", 0},
 };
 
 // Just under full scale, so the codec never sees a clipped sample.
@@ -58,7 +60,7 @@ const ParamInfo kMix[kMixSlots] = {
 const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0, kMixPan};
 
 const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88,
-                                    kMasterUnity, 0};
+                                    kMasterUnity, 0, 0, 0};
 
 const char* const kModeNames[] = {"OFF", "I", "II", "I+II"};
 
@@ -134,7 +136,7 @@ const ParamInfo* fxParams(int page) {
 int fxSlots(int page) {
     if (page == 0) return 5;
     if (page == 2) return 3;
-    if (page == kFxMasterPage) return 1;
+    if (page == kFxMasterPage) return 3;
     return 4;
 }
 
@@ -143,8 +145,23 @@ int fxParamIndex(int page, int slot) {
     if (page == 1) return 4 + slot;
     if (page == 2) return 8 + slot;
     if (page == 3) return 11 + slot;
-    if (page == kFxMasterPage) return kFxMaster;
+    if (page == kFxMasterPage) return slot == 0 ? kFxMaster : slot == 1 ? kFxDrumIn : kFxDrumStart;
     return slot >= 4 ? kFxDelaySync : slot;
+}
+
+int fxSlotOf(int page, int index) {
+    for (int slot = 0; slot < fxSlots(page); ++slot) {
+        if (fxParamIndex(page, slot) == index) return slot;
+    }
+    return -1;
+}
+
+bool fxIsSetup(int index) { return index == kFxMaster || index == kFxDrumIn || index == kFxDrumStart; }
+
+uint8_t fxMax(int index) {
+    if (index == kFxDrumIn) return kChannels;
+    if (index == kFxDrumStart) return kChannels - 1;
+    return 127;
 }
 
 float delaySyncBeats(uint8_t value) { return kSyncBeats[syncChoice(value)]; }
@@ -206,6 +223,18 @@ const char* formatFxValue(int index, uint8_t value, char* buf) {
     }
     if (index == 8) return kModeNames[value * 4 / 128];
     if (index == kFxDelaySync) return kSyncNames[syncChoice(value)];
+    if (index == kFxDrumIn || index == kFxDrumStart) {
+        // "OFF" or "CH1" to "CH15".
+        const int ch = index == kFxDrumIn ? value : value + 1;
+        if (ch == 0) return "OFF";
+        char* p = buf;
+        *p++ = 'C';
+        *p++ = 'H';
+        if (ch >= 10) *p++ = static_cast<char>('0' + ch / 10);
+        *p++ = static_cast<char>('0' + ch % 10);
+        *p = '\0';
+        return buf;
+    }
     if (index == kFxMaster) {
         if (value == 0) return "OFF";
         // Half-dB steps. One decimal below 10 dB, whole dB above: at most 4 characters.

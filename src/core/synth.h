@@ -88,6 +88,15 @@ public:
         return __atomic_load_n(&fx_[index], __ATOMIC_RELAXED);
     }
     int fxTouched() const { return __atomic_load_n(&fxTouched_, __ATOMIC_RELAXED); }
+    // Highlighted cell on the page showing, 0-7: what the norns E3 turns.
+    int focusedSlot() const {
+        if (editingFx()) {
+            const int slot = fxSlotOf(fxPage(), fxTouched());
+            return slot < 0 ? 0 : slot;
+        }
+        const int slot = view(focusedChannel()).lastTouched() - focusedPage() * kParamsPerPage;
+        return slot < 0 || slot >= kParamsPerPage ? 0 : slot;
+    }
     // Channel strip, stored order: volume, delay, reverb, chorus, drive.
     uint8_t mixValue(int midiChannel, int slot) const {
         if (midiChannel < 0 || midiChannel >= kChannels || slot < 0 || slot >= kMixSlots) return 0;

@@ -6,24 +6,24 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too, except the drum map, which is new.
 
 ## Last session (2026-12-06)
 
-One commit each, so any of them can be reverted alone:
-
-- **CHORD level** (`b3bb76d`): divides by the square root of the note count, gain 0.45, VOL default 100. A default triad went from about -28 to -18 dB RMS. Saved CHORD kits come out louder too.
-- **Set loads no longer drop commands** (`d7afd13`): the synth command queue held 256; a set of big machines posts up to about 480. Now 1024. This was a real bug: a set with many SID/FM channels lost parameters on load.
-- **Delay follows the clock** (`bfdc913`): SYNC, the fifth delay slot (encoder 9 on that page), picks 1/32 to 1/2 at the clock master's tempo; OFF keeps TIME in ms. The delay page header shows the tempo. Delay line is 2 s.
-- **Program change** (`86ec17a`): on channel 16 loads set N+1; on channels 1-15 loads kit N+1 onto that channel, machine included. MIDI waits (at most 50 ms) until the new sound is in, so a pattern's first notes play the new sound. All sets and kits are cached in RAM at boot (`PresetCache`), so the switch and encoder 6 never read the card.
-- **Kernel stack** (`bce5bce`): the machine pool and MIDI queues are static members now. CKernel on main()'s 128 KB stack went from about 92 KB to 48 KB.
-- **Timed MIDI** (`09765af`): USB and DIN messages carry their arrival time; each plays one audio chunk later at its own sample. Fixed 2.7 ms latency instead of 0-2.7 ms jitter.
-
-- **User manual** (`docs/manual.html`): one self-contained page with a drawing of the BeatStep Pro, the norns panel, screens rendered by the firmware's own drawing code, every machine's parameters, mix, sets, Octatrack and MIDI reference. Sources and how to rebuild are in `docs/manual-src/`.
-
-Earlier the same day: pan per channel, autosave waits while playing, CPU and limiter meters on the MASTER page, one machine list, `tests/core_tests.cpp`. On 2026-12-05: master volume and limiter.
+- **Drum map** (latest commit): the BeatStep Pro drum sequencer plays a whole kit. On the MASTER page, DRUM is the drum sequencer's channel (OFF by default) and PAD1 the channel pad 1 plays; notes 36-51 on DRUM play channels PAD1, PAD1+1, ... at note 60. Kept like master volume: autosaved, skipped by set loads. Also fixed in passing: on effect pages K2/K3 could not land on the delay's SYNC cell, and the norns E3 edited the wrong cell there (`fxSlotOf`, `Synth::focusedSlot`).
+- **User manual** (`docs/manual.html`, published as a private artifact): BeatStep Pro and drum-pad drawings, norns panel, real screen images, all machines, mix, sets, BeatStep Pro drums, Octatrack, MIDI reference. Sources in `docs/manual-src/`.
+- Earlier the same day, all tested on the hardware: CHORD level, set loads no longer drop commands (queue 1024), delay SYNC to the clock, program change for sets and kits, kernel stack (static pool and queues), timed MIDI, pan, autosave held while playing, CPU and limiter meters, `tests/core_tests.cpp`. On 2026-12-05: master volume and limiter.
 
 ## Test on the norns
+
+Drum map (not yet on the hardware):
+
+1. In MIDI Control Center put the drum sequencer on channel 11 (pads 36-51), sequencers 1 and 2 on 9 and 10.
+2. MASTER page: DRUM CH11, PAD1 CH1. Each drum pad should play its own channel; channel 12 and up on pads 12-15.
+3. PAD1 CH5: pad 1 plays channel 5. Load a set: DRUM and PAD1 stay. Power-cycle: they come back.
+4. On the delay page, K3 now walks TIME FDBK DTNE DLEV SYNC and wraps to TIME; E3 turns the highlighted cell.
+
+Earlier list, all confirmed working:
 
 1. Program change: on the Octatrack, turn on program change send for pattern changes, channel 16. Save two sets, switch patterns, and listen to the first beat of the new pattern.
 2. Kit by program change on one machine channel.
@@ -48,7 +48,7 @@ ctest --test-dir build   # tests/core_tests.cpp
 
 ## Gotchas
 
-- `docs/manual.html` is generated: edit `docs/manual-src/template.html` (or the diagrams in `build.py`), then `python3 docs/manual-src/build.py docs/manual-src docs/manual.html`. Screens come from `screens.cpp` (compiled against `src/core`, writes `.raw` files) turned into `screens.json`; rerun it only when the screen drawing changes. When a control or parameter changes, update the manual too.
+- `docs/manual.html` is generated: edit `docs/manual-src/template.html` (or the diagrams in `build.py`), then `python3 docs/manual-src/build.py docs/manual-src docs/manual.html`. Screens come from `screens.cpp`, drawn by the firmware's own code: `docs/manual-src/render-screens.sh` rebuilds `screens.json`. Rerun it when the screen drawing or a shown parameter changes. When a control or parameter changes, update the manual too.
 
 - Firmware from before save version 2 rejects version 2 files. Going back to an older image starts that image from defaults, and its saved sets don't show.
 - Sets are recognised by their size: strip of 4, 5 or 6 bytes and 16 or 17 FX bytes. Append new bytes at the end of the strip or the FX block and add the old size to `decodeSet`/`decodeKit`. Never reuse a stored byte.

@@ -186,6 +186,15 @@ Sequencer 1 on channel 9, sequencer 2 on channel 10, and the drums on channel
 note per pad. MIDI note 60 is the center pitch for the pitched drums (C3 in
 MIDI Control Center, C4 on the Octatrack). An EFM kick ignores the note.
 
+To play a whole kit from the drum sequencer, turn on the drum map on the
+MASTER page (top pad 8): DRUM (encoder 2) is the drum sequencer's channel, 11
+here, and PAD1 (encoder 3) is the channel pad 1 plays. Pad 2 plays the next
+channel, and so on. The pads must send notes 36-51 (C1-D#2 in MIDI Control
+Center, pad 1 bottom left), which is the default. Each pad plays its channel at
+note 60. PAD1 at channel 1 shares the Octatrack's kit; PAD1 at channel 5 with
+the Octatrack on 1-4 gives the pads their own drums. Never put the drum
+sequencer on channel 16: the Control Mode pads use the same notes there.
+
 If both devices send clock, the norns stays with whichever started, until
 that one has been silent for about half a second. Leave the BeatStep Pro on
 USB sync so it follows the Octatrack instead of sending its own clock.
