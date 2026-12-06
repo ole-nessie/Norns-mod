@@ -13,6 +13,9 @@ constexpr int kSidChannel = 1;            // MIDI channel 2
 constexpr unsigned kSpiClockHz = 16000000;
 constexpr unsigned kFrameMs = 33;         // OLED refresh, about 30 fps
 
+// Saved sets and kits in memory. Static: CKernel lives on the stack.
+PresetCache gPresets;
+
 }  // namespace
 
 CKernel* CKernel::instance_ = nullptr;
@@ -31,7 +34,7 @@ CKernel::CKernel()
       codec_(&i2c_),
       oled_(&spi_),
       synth_(static_cast<float>(kSampleRate)),
-      console_(synth_, &sd_) {
+      console_(synth_, &sd_, &gPresets) {
     instance_ = this;
     actLed_.Blink(3);
 }
@@ -257,6 +260,7 @@ void CKernel::Run() {
         usb_.UpdatePlugAndPlay();
         attachUsbMidi();
         pollSerialMidi(nowMs);
+        console_.servicePrograms();
         forwardSync(nowMs);
         PanelEvent events[8];
         const int nEvents = panel_.poll(events, 8, nowMs);

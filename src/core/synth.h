@@ -43,6 +43,7 @@ enum class SynthOp : uint8_t {
     SetMix,
     SetFx,
     FocusFx,
+    ProgramDone,  // the console has posted what a program change asked for
 };
 
 struct SynthCommand {
@@ -122,6 +123,18 @@ public:
     void nudgeFocusedParam(int slot, int delta);
     // Master volume from any view. Opens the master page so the value shows.
     void nudgeMaster(int delta);
+
+    // Program change. MIDI from every source waits until the console posts
+    // ProgramDone (or 50 ms pass), so notes right after the change already
+    // play the new sound. Slots count from 1; 0 means nothing asked.
+    void requestSet(int slot);
+    void requestKit(int midiChannel, int slot);
+    int takeSetRequest() { return __atomic_exchange_n(&setRequest_, 0, __ATOMIC_RELAXED); }
+    int takeKitRequest(int midiChannel) {
+        if (midiChannel < 0 || midiChannel >= kChannels) return 0;
+        return __atomic_exchange_n(&kitRequest_[midiChannel], 0, __ATOMIC_RELAXED);
+    }
+    bool programPending() const { return __atomic_load_n(&programPending_, __ATOMIC_RELAXED) != 0; }
     void audition(bool noteOn);
     // Release every held note on every channel.
     void panic();
@@ -155,6 +168,10 @@ private:
     float limitHold_ = 0.0f;
     int loadPercent_ = 0;
     uint32_t tempoTenths_ = 0;
+    int setRequest_ = 0;
+    int kitRequest_[kChannels] = {};
+    uint8_t programPending_ = 0;
+    int programWaitFrames_ = 0;
     int limitTenths_ = 0;
     uint8_t lastNote_[kMaxVoices] = {};
     float dryL_[kBlock] = {};

@@ -54,8 +54,34 @@ void fileName(char* out, const char* prefix, int slot) {
 
 void Console::send(const SynthCommand& command) { synth_.post(command); }
 
+void Console::loadLibrary() {
+    if (!cache_) return;
+    for (int slot = 1; slot <= kSetSlots; ++slot) {
+        cache_->setOk[slot - 1] = false;
+        SetData& set = cache_->sets[slot - 1];
+        char name[20];
+        fileName(name, "set", slot);
+        uint8_t buf[kPresetBytes];
+        int len = 0;
+        uint32_t seq = 0;
+        cache_->setOk[slot - 1] = storage_->read(name, buf, kPresetBytes, &len) && decodeSet(buf, len, set, seq);
+    }
+    for (int slot = 1; slot <= kKitSlots; ++slot) {
+        cache_->kitOk[slot - 1] = false;
+        KitData& kit = cache_->kits[slot - 1];
+        char name[20];
+        fileName(name, "kit", slot);
+        uint8_t buf[kPresetBytes];
+        int len = 0;
+        uint32_t seq = 0;
+        cache_->kitOk[slot - 1] = storage_->read(name, buf, kPresetBytes, &len) && decodeKit(buf, len, kit, seq);
+    }
+    cache_->loaded = true;
+}
+
 void Console::loadStartup() {
     if (!storage_ || !storage_->ready()) return;
+    loadLibrary();
     uint8_t buf[kPresetBytes];
     SetData best;
     uint32_t bestSeq = 0;
@@ -99,7 +125,7 @@ void Console::arm(uint32_t nowMs) {
     pending_ = false;
 }
 
-void Console::applySet(const SetData& set) {
+void Console::applySet(const SetData& set, bool focusFirst) {
     for (int ch = 0; ch < kChannels; ++ch) applyKit(ch, set.channels[ch]);
     // Master volume belongs to the room, not the set: loading a set leaves it alone.
     // The autosave (loadStartup) still restores it.
@@ -107,7 +133,7 @@ void Console::applySet(const SetData& set) {
         if (i == kFxMaster) continue;
         send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
     }
-    send({SynthOp::FocusChannel, 0, 0, 0});
+    if (focusFirst) send({SynthOp::FocusChannel, 0, 0, 0});
 }
 
 void Console::applyKit(int channel, const KitData& kit) {
@@ -129,6 +155,12 @@ void Console::captureSet(SetData& set) const {
 }
 
 bool Console::readSet(int slot, SetData& set) {
+    if (slot < 1 || slot > kSetSlots) return false;
+    if (cache_ && cache_->loaded) {
+        if (!cache_->setOk[slot - 1]) return false;
+        set = cache_->sets[slot - 1];
+        return true;
+    }
     if (!storage_ || !storage_->ready()) return false;
     char name[20];
     fileName(name, "set", slot);
@@ -139,6 +171,12 @@ bool Console::readSet(int slot, SetData& set) {
 }
 
 bool Console::readKit(int slot, KitData& kit) {
+    if (slot < 1 || slot > kKitSlots) return false;
+    if (cache_ && cache_->loaded) {
+        if (!cache_->kitOk[slot - 1]) return false;
+        kit = cache_->kits[slot - 1];
+        return true;
+    }
     if (!storage_ || !storage_->ready()) return false;
     char name[20];
     fileName(name, "kit", slot);
@@ -187,7 +225,12 @@ bool Console::writeSet(int slot, const SetData& set, uint32_t sequence) {
     fileName(name, "set", slot);
     uint8_t buf[kPresetBytes];
     const int n = encodeSet(set, sequence, buf, kPresetBytes);
-    return n > 0 && storage_->write(name, buf, n);
+    if (n <= 0 || !storage_->write(name, buf, n)) return false;
+    if (cache_ && slot >= 1 && slot <= kSetSlots) {
+        cache_->sets[slot - 1] = set;
+        cache_->setOk[slot - 1] = true;
+    }
+    return true;
 }
 
 bool Console::writeKit(int slot, const KitData& kit, uint32_t sequence) {
@@ -196,7 +239,12 @@ bool Console::writeKit(int slot, const KitData& kit, uint32_t sequence) {
     fileName(name, "kit", slot);
     uint8_t buf[kPresetBytes];
     const int n = encodeKit(kit, sequence, buf, kPresetBytes);
-    return n > 0 && storage_->write(name, buf, n);
+    if (n <= 0 || !storage_->write(name, buf, n)) return false;
+    if (cache_ && slot >= 1 && slot <= kKitSlots) {
+        cache_->kits[slot - 1] = kit;
+        cache_->kitOk[slot - 1] = true;
+    }
+    return true;
 }
 
 void Console::saveState() {
@@ -516,6 +564,30 @@ void Console::applyEncoderKits() {
         kitSlot_[ch] = slot;
         kitKind_[ch] = machineKind(kit.machine);
     }
+}
+
+void Console::servicePrograms() {
+    bool served = false;
+    const int setSlot = synth_.takeSetRequest();
+    if (setSlot > 0) {
+        served = true;
+        SetData set;
+        // Mid-song: keep the channel on screen where it is.
+        if (readSet(setSlot, set)) applySet(set, false);
+    }
+    for (int ch = 0; ch < kChannels; ++ch) {
+        const int slot = synth_.takeKitRequest(ch);
+        if (slot <= 0) continue;
+        served = true;
+        KitData kit;
+        // Any kit, whatever machine the channel holds: the kit brings its machine.
+        if (!recallKit(slot, kit) || !kit.machine[0]) continue;
+        applyKit(ch, kit);
+        synth_.setKitLabel(ch, kit.name);
+        kitSlot_[ch] = slot;
+        kitKind_[ch] = machineKind(kit.machine);
+    }
+    if (served) send({SynthOp::ProgramDone, 0, 0, 0});
 }
 
 void Console::tick(uint32_t nowMs, bool playing) {

@@ -162,7 +162,8 @@ int main(int argc, char** argv) {
                    static_cast<int8_t>(kMachineEfmDrum), 0});
     synth.perform({SynthOp::SetMachine, static_cast<uint8_t>(kSidChannel),
                    static_cast<int8_t>(kMachineSid), 0});
-    Console console(synth, &storage);
+    static PresetCache presets;
+    Console console(synth, &storage, &presets);
     console.loadStartup();
     console.arm(nowMs());
 
@@ -204,6 +205,7 @@ int main(int argc, char** argv) {
             else if (!keys.handle(key, synth)) gRunning = false;
         }
         synth.setTempoTenths(midi.tempoTenths());
+        console.servicePrograms();
         console.tick(now, midi.playing(now));
         if (showPage && console.open()) {
             menuWasOpen = true;

@@ -31,6 +31,12 @@ int decodeRelative(uint8_t value) {
 bool applyController(Synth& synth, const MidiMessage& msg) {
     if (msg.channel() != kControllerChannel) return false;
 
+    if (msg.type() == 0xC0) {
+        // Program 0 is set 1. The Octatrack sends one on a pattern change.
+        synth.requestSet(msg.data1 + 1);
+        return true;
+    }
+
     if (msg.type() == 0xB0) {
         if (msg.data1 == 120 || msg.data1 == 123) {
             synth.panic();

@@ -8,11 +8,23 @@
 class Canvas;
 class Storage;
 
+// Every saved set and kit, read once at startup and kept in step with saves,
+// so a program change or a kit encoder turn needs no card access. About 16 KB:
+// give it static storage, not the stack.
+struct PresetCache {
+    SetData sets[kSetSlots];
+    KitData kits[kKitSlots];
+    bool setOk[kSetSlots] = {};
+    bool kitOk[kKitSlots] = {};
+    bool loaded = false;
+};
+
 // Play screen controls plus the save/load menu. File I/O stays on the caller
 // thread; sound changes are posted to the synth.
 class Console {
 public:
-    Console(Synth& synth, Storage* storage) : synth_(synth), storage_(storage) {}
+    Console(Synth& synth, Storage* storage, PresetCache* cache = nullptr)
+        : synth_(synth), storage_(storage), cache_(cache) {}
 
     // Call after the startup machines (and any loaded state) are in place,
     // before audio starts. Loads the newest valid autosave.
@@ -25,6 +37,9 @@ public:
     // `playing` holds the autosave while the sequencer runs: an SD write
     // stalls the main loop, and with it the clock sent to the other devices.
     void tick(uint32_t nowMs, bool playing = false);
+    // Loads what program changes asked for, then lets the synth play on.
+    // Call every pass of the main loop: MIDI waits until this has run.
+    void servicePrograms();
 
     // Draws the menu when it is open and returns true. The play page draws
     // itself when this returns false.
@@ -34,7 +49,8 @@ private:
     enum class Mode : uint8_t { Play, Menu, SetSave, SetLoad, KitSave, KitLoad, Machine, Notice };
 
     void send(const SynthCommand& command);
-    void applySet(const SetData& set);
+    void applySet(const SetData& set, bool focusFirst = true);
+    void loadLibrary();
     void applyKit(int channel, const KitData& kit);
     bool readSet(int slot, SetData& set);
     bool readKit(int slot, KitData& kit);
@@ -59,6 +75,7 @@ private:
 
     Synth& synth_;
     Storage* storage_;
+    PresetCache* cache_;
     Mode mode_ = Mode::Play;
     Mode back_ = Mode::Menu;
     int menuIndex_ = 0;

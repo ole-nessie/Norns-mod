@@ -125,7 +125,20 @@ Voice parameters start at CC 16 (`kFirstParamCc` in `src/core/synth.h`):
 
 The index is `CC - 16`. A CC outside that machine's parameter count is ignored. CC 16 on channel 16 is a different thing: encoder 16, master volume. The channel strip (delay, reverb, chorus, drive, volume, pan) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
 
-Program change and pitch bend are ignored. The Octatrack's bank select must stay off: bank LSB is CC 32, which is the SID filter base.
+Pitch bend is ignored. The Octatrack's bank select must stay off: bank LSB is CC 32, which is the SID filter base.
+
+### Program change
+
+| Message | Loads |
+|---|---|
+| Program change on channel 16 | Set: program 0 is set 1 … program 15 is set 16 |
+| Program change on channels 1–15 | Kit onto that channel: program 0 is kit 1 … program 63 is kit 64 |
+
+A kit loaded this way brings its own machine, whatever the channel held (the KIT LOAD menu only lists kits for the machine already there). Its name shows in the header, as with encoder 6. A set loaded this way leaves the screen on the channel it was showing. An empty slot changes nothing. Programs past the last slot are ignored.
+
+Timing: when a program change arrives, MIDI from every source waits until the console has posted the new sound to the synth (`Synth::requestSet` / `requestKit`, then `Console::servicePrograms` and `SynthOp::ProgramDone`), or until 50 ms pass. So the notes right behind the program change, such as the first step of the new pattern, play the new sound a few milliseconds late rather than the old sound on time. The main loop calls `servicePrograms` on every pass, and every set and kit is read into a `PresetCache` at boot (about 16 KB, static) and kept in step with saves, so nothing waits on the card. In the desktop simulator the main loop sleeps a frame between passes, so there the wait can reach 33 ms.
+
+On the Octatrack, program change on a pattern change is set in the project's MIDI settings (program change send and its channel; set the channel to 16). Check the exact menu on your OS version.
 
 A CC on a machine channel also focuses that channel and opens the page that holds the parameter. Notes do not change focus.
 
@@ -223,8 +236,8 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 | File | Contents |
 |---|---|
 | `state_a.bin`, `state_b.bin` | Autosave of all 15 channels and the master effects. The newer file whose CRC matches is loaded at boot. |
-| `set_01.bin` … `set_16.bin` | Named sets. |
-| `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. |
+| `set_01.bin` … `set_16.bin` | Named sets. Also loaded by program change on channel 16. |
+| `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. Also loaded by program change on that channel. |
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 

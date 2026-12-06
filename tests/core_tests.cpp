@@ -39,7 +39,7 @@ struct Rig {
         synth.perform({SynthOp::SetMachine, 0, static_cast<int8_t>(kMachineEfmDrum), 0});
         synth.perform({SynthOp::SetMachine, 1, static_cast<int8_t>(kMachineSid), 0});
     }
-    void pump(int n = 2) { synth.process(frames, n, 2); }
+    void pump(int n = 2) { synth.process(frames, n < 256 ? n : 256, 2); }  // at most 256 frames
     void send(uint8_t status, uint8_t a, uint8_t b) {
         queue.push({status, a, b});
         pump();
@@ -431,6 +431,64 @@ void testTempoAndSyncedDelay() {
     expect(decodeSet(file, n, out, seq) && out.fx[kFxDelaySync] == 0, "set from before SYNC loads it OFF");
 }
 
+void testProgramChange() {
+    static Rig r;
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    SetData set;
+    fullSidSet(set);
+    uint8_t buf[kPresetBytes];
+    disk.write("set_03.bin", buf, encodeSet(set, 1, buf, kPresetBytes));
+    console.loadStartup();  // reads the card into the cache
+    expect(cache.loaded && cache.setOk[2] && !cache.setOk[0], "cache holds the saved sets");
+
+    // Program 2 on channel 16 is set 3. The note right behind it waits for the set.
+    r.queue.push({0xC0 | kCtl, 2, 0});
+    r.queue.push({0x90, 60, 100});
+    r.pump();
+    expect(r.synth.programPending(), "program change holds the MIDI");
+    expect(r.synth.view(0).triggerCount() == 0, "the note waits");
+    console.servicePrograms();
+    r.pump();
+    expect(!r.synth.programPending(), "the console releases the MIDI");
+    expectFullSidSet(r.synth, "program change loads the whole set");
+    expect(r.synth.view(0).triggerCount() == 1, "the waiting note plays after the set is in");
+
+    // An empty slot changes nothing and does not stall.
+    r.queue.push({0xC0 | kCtl, 9, 0});
+    r.queue.push({0x91, 60, 100});
+    r.pump();
+    console.servicePrograms();
+    r.pump();
+    expect(!r.synth.programPending() && r.synth.view(1).triggerCount() == 1, "empty set slot lets MIDI on");
+    expectFullSidSet(r.synth, "empty set slot keeps the sound");
+
+    // Program 16 on channel 3 is kit 17, the factory 808 BD; the channel takes the kit's machine.
+    r.queue.push({0xC2, 16, 0});
+    r.pump();
+    console.servicePrograms();
+    r.pump();
+    expect(r.synth.machineOnChannel(2) == kMachine808, "program change on a channel loads a kit");
+    expect(!strcmp(r.synth.kitLabel(2), "808 BD"), "the kit name shows in the header");
+
+    // Nobody answers: MIDI goes on after 50 ms.
+    static Rig lone;
+    lone.queue.push({0xC0 | kCtl, 0, 0});
+    lone.queue.push({0x90, 60, 100});
+    lone.pump();
+    expect(lone.synth.programPending(), "held without a console");
+    for (int i = 0; i < 10; ++i) lone.pump(256);  // 53 ms
+    expect(!lone.synth.programPending() && lone.synth.view(0).triggerCount() == 1, "50 ms timeout lets MIDI on");
+
+    // Saving updates the cache, so the next program change sees the new set.
+    expect(cache.setOk[2], "slot 3 cached");
+    console.handle({PanelControl::Key, 0, 1}, 0);       // menu
+    console.handle({PanelControl::Key, 2, 1}, 0);       // SET SAVE, slot 1
+    console.handle({PanelControl::Key, 2, 1}, 0);       // save
+    expect(cache.setOk[0], "a saved set goes into the cache");
+}
+
 void testMachineList() {
     expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
     bool unique = true;
@@ -452,6 +510,7 @@ int main() {
     testPan();
     testSetLoadFits();
     testTempoAndSyncedDelay();
+    testProgramChange();
     testMachineList();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

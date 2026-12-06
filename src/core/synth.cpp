@@ -241,6 +241,9 @@ void Synth::perform(const SynthCommand& command) {
                 markEdited();
             }
             break;
+        case SynthOp::ProgramDone:
+            __atomic_store_n(&programPending_, 0, __ATOMIC_RELAXED);
+            break;
         case SynthOp::FocusFx:
             __atomic_store_n(&editingFx_, command.a ? 1 : 0, __ATOMIC_RELAXED);
             if (command.a) __atomic_store_n(&fxPage_, 0, __ATOMIC_RELAXED);
@@ -273,6 +276,20 @@ void Synth::reportLoad(float usedSeconds, float budgetSeconds) {
     int shown = static_cast<int>(loadHold_ + 0.5f);
     if (shown > 999) shown = 999;
     __atomic_store_n(&loadPercent_, shown, __ATOMIC_RELAXED);
+}
+
+void Synth::requestSet(int slot) {
+    if (slot < 1 || slot > kSetSlots) return;
+    __atomic_store_n(&setRequest_, slot, __ATOMIC_RELAXED);
+    __atomic_store_n(&programPending_, 1, __ATOMIC_RELAXED);
+    programWaitFrames_ = 0;
+}
+
+void Synth::requestKit(int midiChannel, int slot) {
+    if (midiChannel < 0 || midiChannel >= kChannels || slot < 1 || slot > kKitSlots) return;
+    __atomic_store_n(&kitRequest_[midiChannel], slot, __ATOMIC_RELAXED);
+    __atomic_store_n(&programPending_, 1, __ATOMIC_RELAXED);
+    programWaitFrames_ = 0;
 }
 
 void Synth::nudgeMaster(int delta) {
@@ -346,6 +363,11 @@ void Synth::handle(const MidiMessage& msg) {
 
     const int ch = msg.channel();
     if (ch < 0 || ch >= kChannels) return;
+    if (msg.type() == 0xC0) {
+        // Program 0 is kit 1. An empty channel takes a kit too.
+        requestKit(ch, msg.data1 + 1);
+        return;
+    }
     Voice* voice = voices_[ch];
     if (!voice) return;
     VoiceView& view = views_[ch];
@@ -374,9 +396,17 @@ void Synth::process(float* out, int frames, int channels) {
     SynthCommand command;
     while (commands_.pop(command)) perform(command);
 
+    // After a program change the rest of the MIDI waits for the new sound,
+    // but never longer than 50 ms.
+    if (programPending_) {
+        programWaitFrames_ += frames;
+        if (programWaitFrames_ > static_cast<int>(sampleRate_ * 0.05f)) {
+            __atomic_store_n(&programPending_, 0, __ATOMIC_RELAXED);
+        }
+    }
     MidiMessage msg;
-    for (int q = 0; q < queueCount_; ++q) {
-        while (queues_[q]->pop(msg)) handle(msg);
+    for (int q = 0; q < queueCount_ && !programPending_; ++q) {
+        while (!programPending_ && queues_[q]->pop(msg)) handle(msg);
     }
 
     fxUnit_.setTempo(__atomic_load_n(&tempoTenths_, __ATOMIC_RELAXED) / 10.0f);
