@@ -9,6 +9,7 @@
 #include <circle/koptions.h>
 #include <circle/logger.h>
 #include <circle/nulldevice.h>
+#include <circle/sched/scheduler.h>
 #include <circle/screen.h>
 #include <circle/serial.h>
 #include <circle/spimaster.h>
@@ -23,6 +24,8 @@
 #include "machines.h"
 #include "midi.h"
 #include "midi_sync.h"
+#include "net_service.h"
+#include "recorder.h"
 #include "panel.h"
 #include "sd_storage.h"
 #include "ssd1322.h"
@@ -69,6 +72,9 @@ private:
     CInterruptSystem interrupt_;
     CTimer timer_;
     CLogger logger_;
+    // Tasks: the recorder's writer and the network. The main loop yields to
+    // them every pass; the audio IRQ is not affected.
+    CScheduler scheduler_;
     CUSBHCIDevice usb_;
     CEMMCDevice emmc_;
     CI2CMaster i2c_;
@@ -93,6 +99,12 @@ private:
     static MidiQueue usbQueues_[kUsbMidiPorts];  // one producer IRQ per USB device
     static SpscQueue<SyncEvent, 64> syncQueues_[kUsbMidiPorts];
     static MidiQueue serialQueue_;               // producer: main loop
+    // The clock master's clock and transport, for the recorder. Producer: main loop.
+    static MidiQueue clockQueue_;
+    RecordWriter* writer_ = nullptr;
+    RecordControl* record_ = nullptr;
+    NetService* net_ = nullptr;
+    static void say(const char* text, void* kernel);
     MidiParser serialParser_;
     MidiClockBridge clockBridge_;
     int sppNeed_ = 0;

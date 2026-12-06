@@ -1,0 +1,13 @@
+# WiFi for the drumbox. Copy this file to the root of the SD card as
+# wpa_supplicant.conf, fill in your network, and set NETWORK to WIFI on the
+# norns (menu > NETWORK, K3), then restart it.
+# country: the two-letter code of where you are (FI, DE, US, GB...).
+
+country=FI
+
+network={
+	ssid="your network name"
+	psk="your password"
+	proto=WPA2
+	key_mgmt=WPA-PSK
+}

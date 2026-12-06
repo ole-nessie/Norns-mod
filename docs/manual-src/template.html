@@ -102,7 +102,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
 </header>
 
 <nav class="toc" aria-label="Sections"><div class="wrap">
-  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#drums">Drums</a><a href="#perform">Mutes and sets</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
+  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#drums">Drums</a><a href="#perform">Mutes and sets</a><a href="#record">Recording</a><a href="#network">Network</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
 </div></nav>
 
 <main>
@@ -178,7 +178,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <tr><td class="k"><span class="dot nav"></span>Bottom pad 4</td><td>MIX</td><td>The channel strip: sends, volume, pan.</td></tr>
       <tr><td class="k"><span class="dot sound"></span>Bottom pad 5</td><td>Copy</td><td>Hold, then press a number button: the channel shown is copied there.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Bottom pads 6, 7</td><td>Previous, next set</td><td>Loads the previous or next saved set, skipping empty slots.</td></tr>
-      <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received. On DRUMS, the selected pad.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received. On DRUMS, the selected pad. With top pad 7 held, it is <a href="#record">REC</a> instead.</td></tr>
     </tbody>
   </table></div>
   <p>Encoders are relative: turning never makes a value jump, even after the Octatrack has changed it.</p>
@@ -218,6 +218,8 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
           <tr><td class="k">FX</td><td>Jumps to the master delay page. E2 then moves through the effects.</td></tr>
           <tr><td class="k">PROJ SAVE</td><td>Everything into one file: E1 slot 1–8, E2/E3 name, K3 saves. See <a href="#project">projects</a>.</td></tr>
           <tr><td class="k">PROJ LOAD</td><td>E1 slot. K3 brings everything back, replacing the sets and kits on the card.</td></tr>
+          <tr><td class="k">RECORD</td><td>E2 row, E3 value, K3 starts and stops. See <a href="#record">recording</a>.</td></tr>
+          <tr><td class="k">NETWORK</td><td>E3 picks OFF, WIFI or CABLE, K3 saves it for the next power-up. Shows the address once it is up. See <a href="#network">network</a>.</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -446,6 +448,66 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   </div>
 </div></section>
 
+<section id="record"><div class="wrap two">
+  <div>
+    <h2>Recording</h2>
+    <p>The drumbox records its own output to WAV files on the SD card: the master, and if you want, a stereo file per channel plus one for the effects.</p>
+    <ol class="steps">
+      <li>Menu &gt; <b>RECORD</b>. Pick the MODE, and for a loop its LENGTH.</li>
+      <li>Press <kbd>K3</kbd>, or on the BeatStep Pro hold top pad 7 and press bottom pad 8. The screen says ARMED or REC.</li>
+      <li>A ring around the MIDI light in the corner of every page shows it: dim while armed, blinking while recording.</li>
+      <li>When the take is written, SAVED TAKE and its number show. Download it from <a href="#network">drumbox.local</a> or from the card's <code>drumbox/rec</code> folder.</li>
+    </ol>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Row</th><th>Choices</th></tr></thead>
+      <tbody>
+        <tr><td class="k">MODE</td><td><b>LOOP</b>: exactly one loop of the pattern, cut on the clock, ready to drop into a sampler or a DAW. <b>TAKE</b>: the whole performance, from Start to Stop.</td></tr>
+        <tr><td class="k">LENGTH</td><td>LOOP only. <b>AUTO</b> works the loop out from the notes coming in (below), or pick 1, 2, 4, 8, 16 or 32 bars.</td></tr>
+        <tr><td class="k">STEMS</td><td><b>OFF</b>: the master alone. <b>ON</b>: also one file per channel that has a machine, and one for the effect returns. The number is how many channels.</td></tr>
+        <tr><td class="k">BITS</td><td>24 or 16. 16 halves the size and the card's work.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>LOOP</h3>
+    <p>Press REC while the sequencers play: recording starts on the next loop line, after at least one whole loop has played, so the reverb and delay tails of the loop before are in its first bar and the file loops without a gap. Pressed while stopped, it waits for Start, lets one loop play, then records the next. It stops by itself after one loop. Stop the sequencer before then and the loop is kept short, as far as it got; stopped before it began, nothing is kept.</p>
+    <p><b>AUTO</b> listens to every note from Start: the shortest stretch that repeats everything, rounded up to whole bars. A 12-step pattern against 16 steps gives 3 bars. It needs to hear the loop twice, so the LENGTH row shows <i>AUTO --</i> until then. Random or probability steps never repeat: pick a length instead. Bars are counted as 4/4, 96 clock ticks.</p>
+    <h3>TAKE</h3>
+    <p>Pressed while playing, it starts at once. Pressed while stopped, it waits for Start (K3 again starts it straight away). It ends 2 seconds after Stop, so tails are in, or when you press REC again. A Start during those 2 seconds carries on in the same take.</p>
+  </div>
+  <div>
+    <figure class="shot"><img src="{{img:record}}" alt="RECORD page: MODE TAKE, LENGTH PLAY-STOP, STEMS ON 3, BITS 24, REC 0:12 in the corner"><figcaption>The RECORD page during a take with stems.</figcaption></figure>
+    <figure class="shot"><img src="{{img:recring}}" alt="Play screen with a ring around the MIDI light in the top right corner"><figcaption>While recording, a ring blinks around the MIDI light on every page.</figcaption></figure>
+    <h3>The files</h3>
+    <p><code>take012-master.wav</code> is what you hear. <code>take012-ch10-drum.wav</code> is channel 10 alone, after its volume and pan but before the effects; <code>take012-fx.wav</code> is the four effect returns. The stems and the effects add up to the master before the master volume and the limiter. All files of a take start on the same sample and are the same length. Muted channels record silence.</p>
+    <p>A minute of stereo 24-bit is about 17 MB a file. If the card can't keep up, CARD TOO SLOW shows: the missing moments become silence, so the files still line up. Use a fast card, fewer stems or 16 bits.</p>
+  </div>
+</div></section>
+
+<section id="network"><div class="wrap two">
+  <div>
+    <h2>Network: drumbox.local</h2>
+    <p>The norns can join your WiFi (or a network cable) and serve a page at <b>http://drumbox.local</b> to download and delete recordings and to update the firmware. It is off until you turn it on.</p>
+    <ol class="steps">
+      <li>On a computer, copy <code>wpa_supplicant.conf.example</code> from the card's root to <code>wpa_supplicant.conf</code>, and fill in your network's name, password and country code. The <code>firmware</code> folder must be on the card too: it is in the release files.</li>
+      <li>Menu &gt; <b>NETWORK</b>, E3 to WIFI, K3. It starts at the next power-up.</li>
+      <li>Restart the norns. NETWORK then shows WIFI UP and the address.</li>
+      <li>Open <b>http://drumbox.local</b> in a browser on the same network, or the address shown.</li>
+    </ol>
+    <p>CABLE uses the Pi's network socket instead, with no file to write: plug it into your router.</p>
+    <figure class="shot"><img src="{{img:network}}" alt="NETWORK page: NOW WIFI UP, OPEN drumbox.local, 192.168.1.23, NEXT WIFI"><figcaption>NETWORK once it is up.</figcaption></figure>
+  </div>
+  <div>
+    <h3>On the page</h3>
+    <p>The newest take is at the top. Click a file to download it; <b>Delete take</b> removes all its files, &times; one file. Nothing can be downloaded or deleted while a take is being written: the card is busy with it.</p>
+    <h3>Firmware update</h3>
+    <ol class="steps">
+      <li>Under Firmware, choose a new <code>kernel8.img</code> and press Upload. Files that are not a drumbox firmware are refused.</li>
+      <li>The norns shows NEW FIRMWARE. <kbd>K3</kbd> installs it and restarts; <kbd>K2</kbd> keeps the one you have.</li>
+    </ol>
+    <p>The old firmware stays on the card as <code>kernel8.old</code>. If the new one does not start, put the card in a computer, delete <code>kernel8.img</code> and rename <code>kernel8.old</code> to <code>kernel8.img</code>.</p>
+    <div class="note"><p>The page has no password: anyone on your network can open it. Leave NETWORK off on networks you don't trust. A firmware only goes in after you press K3 on the norns itself.</p></div>
+  </div>
+</div></section>
+
 <section id="octatrack"><div class="wrap two">
   <div>
     <h2>Playing from the Octatrack</h2>
@@ -538,6 +600,9 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <tr><td>Drum pads all play one sound at different pitches</td><td>The channel holds a single drum machine. Put DRUMS on it, or turn on the drum map.</td></tr>
         <tr><td>A number button mutes instead of showing the channel</td><td>Top pad 5 is still held, or set to Toggle in MIDI Control Center. Set it to Gate.</td></tr>
         <tr><td>A channel is silent and its strip cell is an outline</td><td>It is muted, or another channel is soloed. Hold top pad 5 (or 6) and press its number button.</td></tr>
+        <tr><td>NO LOOP when pressing REC</td><td>AUTO has not found a loop yet: let the pattern play twice from Start, or pick a length. Random steps never repeat.</td></tr>
+        <tr><td>CARD TOO SLOW while recording</td><td>Use a faster card (A1/A2, V30), turn STEMS off, or use 16 bits. The take is still in time; the gaps are silent.</td></tr>
+        <tr><td>drumbox.local does not open</td><td>Is NETWORK showing UP? Try the address it shows. Windows may need Bonjour for .local names. NO WIFI FILE: <code>wpa_supplicant.conf</code> is missing from the card's root. FAILED with WIFI: the <code>firmware</code> folder is missing or the password is wrong.</td></tr>
         <tr><td>Delay does not follow the tempo</td><td>No clock is coming in (no BPM on the delay page), or SYNC is OFF.</td></tr>
       </tbody>
     </table></div>
@@ -555,6 +620,6 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
 </div></section>
 </main>
 
-<footer class="wrap">Drumbox manual for the <code>bsp-and-storage</code> firmware, December 2026. The screen images are rendered by the firmware's own drawing code.</footer>
+<footer class="wrap">Drumbox manual for the <code>main</code> firmware, December 2026. The screen images are rendered by the firmware's own drawing code.</footer>
 </body>
 </html>

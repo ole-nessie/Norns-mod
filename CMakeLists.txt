@@ -28,6 +28,8 @@ add_library(drumbox_core STATIC
   src/core/midi.cpp
   src/core/midi_sync.cpp
   src/core/synth.cpp
+  src/core/recorder.cpp
+  src/core/web_server.cpp
   src/core/controller.cpp
   src/core/machines.cpp
   src/core/preset.cpp
@@ -45,6 +47,7 @@ add_library(drumbox_core STATIC
   src/core/ui/canvas.cpp
   src/core/ui/param_page.cpp
   src/core/ui/console.cpp
+  src/core/ui/record_page.cpp
 )
 target_include_directories(drumbox_core PUBLIC src/core third_party)
 target_compile_options(drumbox_core PRIVATE -Wall -Wextra)
@@ -56,6 +59,7 @@ add_executable(drumbox
   src/desktop/terminal_display.cpp
   src/desktop/keyboard.cpp
   src/desktop/file_storage.cpp
+  src/desktop/web_thread.cpp
 )
 target_include_directories(drumbox PRIVATE src/desktop ${miniaudio_SOURCE_DIR})
 target_link_libraries(drumbox PRIVATE drumbox_core rtmidi)
@@ -74,7 +78,7 @@ target_compile_options(drumbox PRIVATE -Wall -Wextra)
 
 # Offline checks of the core: `ctest --test-dir build`.
 enable_testing()
-add_executable(core_tests tests/core_tests.cpp)
+add_executable(core_tests tests/core_tests.cpp tests/record_tests.cpp)
 target_link_libraries(core_tests PRIVATE drumbox_core)
 target_compile_options(core_tests PRIVATE -Wall -Wextra)
 add_test(NAME core_tests COMMAND core_tests)

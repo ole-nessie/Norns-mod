@@ -21,10 +21,13 @@ The synth is a sound module. It follows notes and control-change messages. It do
 | `src/desktop/` | macOS/Linux simulator: miniaudio, RtMidi, terminal OLED. |
 | `src/pi/Makefile` | Bare-metal build. Objects are compiled next to the sources. |
 | `CMakeLists.txt` | Desktop build. |
-| `scripts/setup-pi.sh` | Downloads Circle Step51.1.1, the Arm GNU toolchain 15.2.rel1, and the Pi boot files into `pi-deps/`. |
+| `scripts/setup-pi.sh` | Downloads Circle Step51.1.1 (plus its hostap submodule), the Arm GNU toolchain 15.2.rel1, the Pi boot files and the WLAN chip firmware into `pi-deps/`, and builds Circle with `USE_USB_FIQ` and `NO_BUSY_WAIT`. |
 | `scripts/build-pi.sh` | Builds `kernel8.img` and collects `dist/sdcard/`. |
 | `third_party/glcdfont.h` | 5x7 font for the OLED. |
-| `tests/core_tests.cpp` | Offline checks of the core, run by `ctest`. |
+| `tests/core_tests.cpp`, `tests/record_tests.cpp` | Offline checks of the core, run by `ctest`. |
+| `src/core/recorder.*` | WAV recording: ring, writer, loop detector, REC logic. |
+| `src/core/web_server.*` | The drumbox.local page: list, download, delete, firmware upload. |
+| `src/pi/net_service.*` | Pi network (WiFi or cable), mDNS, web task, recorder task, firmware swap. |
 | `docs/beatstep-pro-setup.md` | Arturia MIDI Control Center template, and how the Octatrack sits next to it. |
 
 `pi-deps/`, `build/`, and `dist/` are gitignored. Run `scripts/setup-pi.sh` on a fresh checkout before the Pi build.
@@ -40,7 +43,10 @@ cmake -S . -B build && cmake --build build
 ./build/drumbox --monitor
 ./build/drumbox --midi "BeatStep"
 ./build/drumbox --no-display
+./build/drumbox --web 8080   # the drumbox.local page on 127.0.0.1 (default; 0 turns it off)
 ```
+
+In the simulator `r` is the REC press (like SAVE + bottom pad 8), and takes go to `~/.drumbox/rec/`. An uploaded firmware lands in `~/.drumbox/card/kernel8.new` and is only reported.
 
 Offline checks of the core (controller mapping, presets, master and limiter, clock state, autosave timing):
 
@@ -61,7 +67,7 @@ scripts/build-pi.sh
 
 Copy the contents of `dist/sdcard/` to the FAT boot partition of the norns card. `config.txt` forces 64-bit mode and `kernel8.img`. Files the synth writes (`SD:/drumbox/`) live on that same partition. A failed SD mount still boots; saves then fail and the screen says the card is missing.
 
-Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ. Leave that in place. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz.
+Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ, and `NO_BUSY_WAIT` so a task waiting on the card or USB lets the other tasks run (see Recording). Leave both in place. `setup-pi.sh` reconfigures and rebuilds Circle when the flags change (it remembers them in `pi-deps/circle/.drumbox-flags`); after pulling this change, run it once. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz.
 
 MIDI timing: each USB and DIN message is stamped with the microsecond timer when it arrives (`MidiMessage::timeUs`), and `DrumboxSound::GetChunk` passes the time of the call to `Synth::process`. A message then plays exactly one chunk after it arrived, at its own sample: the timing between notes is kept, at the cost of one chunk (2.7 ms) of fixed latency, instead of every note snapping to the start of the next chunk (0-2.7 ms of jitter). `Synth::process` sorts the block's messages by frame and renders the voices in segments between them. Untimed messages (the panel, the desktop simulator) still play at the start of the block. The desktop simulator does not time its MIDI.
 
@@ -88,6 +94,8 @@ Startup blinks the green LED if a stage fails. The blink count is the stage numb
 Each MIDI source has its own `MidiQueue` (`src/core/midi.h`). The queue is single-producer, single-consumer. The USB handler for one device is that queue's producer. The audio callback is the consumer. Do not push into a queue from two places.
 
 The screen reads `VoiceView` atomics. It does not call `Voice::setParam`.
+
+On the Pi there is a cooperative scheduler (`CScheduler`). The main loop is the main task and calls `Yield()` once a pass. Other tasks: `RecordTask` (drains the recording ring to the card), and with the network on, Circle's network tasks, the WPA supplicant, the mDNS responder and `WebTask` (port 80, one connection at a time). Tasks switch only where one waits or yields, so nothing in the main loop is interrupted by them; the audio IRQ is not affected either way. FatFs is built re-entrant, so the main loop's saves, the writer and the web task can use the card at once, each with its own files.
 
 USB MIDI sends wait for the host controller to finish. The receive handler already is that completion, so a send from inside it never returns. Clock forwarding therefore queues the bytes and `CKernel::forwardSync` sends them from the main loop. Keep it that way.
 
@@ -272,7 +280,7 @@ The screen draws a strip of 15 cells at the bottom of every parameter page (`dra
 | `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. Also loaded by program change on that channel. |
 | `proj_01.bin` … `proj_08.bin` | A project: name, the state (with master volume and drum map), all 16 sets and all 64 kits, each stored as its own set or kit file image behind a 16-bit length (0 = empty slot). About 19 KB without DRUMS; `kProjectBytes` is 128 KB. Kind 3. |
 
-A project load writes every set and kit slot that differs from the cache onto the card, and empties the slots the project has empty with a zero-length file (it reads as empty). Then it applies the state including the master volume. `gProject` and `gProjectFile` in `console.cpp` are static: together about 230 KB, far too big for the kernel stack. `SetData` is about 4.9 KB since `KitData` carries 16 `DrumPad`s; a few on a console function's stack are fine, but don't add arrays of them there. File names stay 8.3 (`proj_01`), since FatFs may not have long names.
+A project load writes every set and kit slot that differs from the cache onto the card, and empties the slots the project has empty with a zero-length file (it reads as empty). Then it applies the state including the master volume. `gProject` and `gProjectFile` in `console.cpp` are static: together about 230 KB, far too big for the kernel stack. `SetData` is about 4.9 KB since `KitData` carries 16 `DrumPad`s; a few on a console function's stack are fine, but don't add arrays of them there. File names stay 8.3 (`proj_01`) for the presets. Circle's FatFs has long names on (`FF_USE_LFN 3`), which the recordings use.
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
@@ -281,6 +289,21 @@ The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payl
 DRUMS pads ride behind the fixed part: a set is name, 15 kits, FX, then for each DRUMS channel one channel byte and 16 × 17 pad bytes; a DRUMS kit file is the kit plus the 272 pad bytes. Older firmware sees the wrong size and rejects such a file instead of misreading it. The header's payload length is 32 bits now: the old reserved word at offset 14 is the high half (always 0 below 64 KB, so every older file reads the same). `kPresetBytes` is 8 KB.
 
 Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Set slot 16 holds the built-in DEMO set (`factorySet`): SID on 1, 303 on 2, a DRUMS kit on 10 (no drum map), so a BeatStep Pro at its factory channels plays it. `Console::recallSet` falls back to it; a project save does not include it. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
+
+## Recording and the network
+
+**Recording.** `Recorder` (audio side, inside `Synth`) counts the MIDI clock and packs the master, the stems and the effect returns into a `RecordRing` (64 MB on the Pi, about 13 s of all 17 tracks at 24-bit). `RecordWriter` drains it into `rec/takeNNN-*.wav`, 64 KB a track per write, patching the WAV sizes every 10 s and at the end. `RecordControl` (main thread, static: the loop detector is about 160 KB) holds the REC page settings and turns a REC press into a `RecSpec` + `SynthOp::Record`.
+
+- The clock master's clock and transport (0xF8, 0xFA-0xFC, 0xF2) reach the synth through their own `MidiQueue`, pushed in `CKernel::offerSync` (desktop: `MidiInput::forwardSync`) with the arrival time. So `Synth::handle` sees ticks at the right sample, and the recorder starts and stops between render segments, sample-exact against the clock.
+- Stems are what a channel adds to the dry bus (copy the bus, render the channel, subtract), so DRUMS needs no special case. The FX track is `MixFx::process`'s new `returnL/R`. Stems and FX sum to the master before master volume and limiter.
+- A full ring drops blocks but counts them (`kRecGap`); the writer writes that much silence, so all files stay the same length and in sync. The end block waits in `pendingEnd_` if even that does not fit.
+- LOOP: `RecordControl::toggle` picks the start tick (the next multiple of the loop after at least one whole loop) and the length. AUTO is `LoopDetector`: note-ons placed on the clock (`NoteMark`, rounded to the nearest tick), checked at each bar line for the shortest period P (in sixteenths, up to 256) where every note has a partner P ticks later and earlier (±1 tick), then rounded up to whole 4/4 bars (lcm with 16 steps), at most 64 bars. Needs two whole periods.
+- TAKE: Start or REC starts; Stop leaves a 2 s tail (`kTakeTailSeconds`).
+- Controls: menu RECORD (`src/core/ui/record_page.cpp`), SAVE + bottom pad 8 on the BeatStep Pro (`Synth::addRecPress`, which also cancels the SAVE hold), `r` in the simulator. The play page draws a ring around the MIDI light (`PageState::recording`).
+
+**Network.** `NetService` reads `net.cfg` (one byte: 0 off, 1 WiFi, 2 cable) at boot and only then starts anything. WiFi needs `SD:/wpa_supplicant.conf` and `SD:/firmware/brcmfmac434*` (both from `dist/sdcard/`; the conf as `.example` to copy). Circle's WLAN driver uses the EMMC controller, which is free because the SD card runs on SDHOST (Circle's default on a Pi 3). Once DHCP is up, `service()` starts the mDNS responder (hostname `drumbox`) and `WebTask`. The page itself is `WebServer` in the core; the desktop serves the same code on 127.0.0.1.
+
+**Firmware update.** `PUT /firmware` streams the body to `SD:/kernel8.new`, refusing it without `kFirmwareMagic` ("DRUMBOX-FIRMWARE-1", in every build's rodata) or outside 64 KB–32 MB. Then the console shows NEW FIRMWARE: K3 renames `kernel8.img` to `kernel8.old`, `kernel8.new` to `kernel8.img`, and reboots; K2 deletes the upload. Recovery is by hand on a computer (the Pi 3 has no try-boot).
 
 ## Changing the code
 
@@ -296,5 +319,7 @@ Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 
 The clock path adds the main-loop delay, including the OLED transfer every 33 ms, on top of USB. It is tight enough for the sequencers and it is not sample-accurate. The norns does not generate clock of its own.
 
 CHORD is quieter than the other machines at default settings (about 0.11 peak against SID's 0.38): a 0.28 gain constant, the sum divided by the note count, and VOL starting at 96. Not changed yet.
+
+Recording, WiFi and the firmware update are built and tested on the desktop only (2026-12-06): card write speed, WiFi stability and the audio load with the network on are unmeasured on the norns. The web page has no password.
 
 Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, clock path and master volume were tried on the norns on 2026-12-06 and work.

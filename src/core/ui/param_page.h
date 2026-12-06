@@ -26,6 +26,8 @@ struct PageState {
     uint16_t loaded = 0;
     uint16_t silent = 0;
     uint16_t flashing = 0;
+    // Recorder: 0 idle, 1 armed, 2 recording (ring lit), 3 recording (ring dark).
+    uint8_t recording = 0;
 
     bool operator==(const PageState& o) const;
 };

@@ -53,7 +53,7 @@ bool PageState::operator==(const PageState& o) const {
            triggerFlash == o.triggerFlash && master == o.master && strip == o.strip &&
            memcmp(kitName, o.kitName, sizeof(kitName)) == 0 && load == o.load &&
            limitTenths == o.limitTenths && tempoTenths == o.tempoTenths && loaded == o.loaded &&
-           silent == o.silent && flashing == o.flashing;
+           silent == o.silent && flashing == o.flashing && recording == o.recording;
 }
 
 enum class Cells { Mix, Fx };
@@ -143,6 +143,15 @@ void drawParamPage(Canvas& c, const PageState& s) {
     c.clear();
     drawStrip(c, s);
     c.fillRect(Canvas::kWidth - 7, 1, 6, 6, s.triggerFlash ? 15 : 2);
+    if (s.recording == 1 || s.recording == 2) {
+        // A ring around the MIDI light: dim while armed, blinking while recording.
+        const uint8_t level = s.recording == 1 ? 6 : 15;
+        const int x = Canvas::kWidth - 9;
+        c.fillRect(x, 0, 9, 1, level);
+        c.fillRect(x, 8, 9, 1, level);
+        c.fillRect(x, 0, 1, 9, level);
+        c.fillRect(x + 8, 0, 1, 9, level);
+    }
     c.fillRect(0, 9, Canvas::kWidth, 1, 3);
 
     char channel[4];
@@ -230,6 +239,9 @@ bool PageView::update(Canvas& canvas, uint32_t nowMs) {
     }
     const char* kit = synth_.kitLabel(ch);
     for (int i = 0; i < 8 && kit[i]; ++i) state.kitName[i] = kit[i];
+    const RecState rec = synth_.recorder().state();
+    if (rec == RecState::Armed) state.recording = 1;
+    else if (rec != RecState::Idle) state.recording = (nowMs / 400) % 2 == 0 ? 2 : 3;
     state.triggerFlash = static_cast<int32_t>(flashUntilMs_ - nowMs) > 0;
     if (synth_.editingFx()) {
         state.master = true;

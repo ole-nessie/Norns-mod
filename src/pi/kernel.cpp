@@ -15,6 +15,9 @@ constexpr unsigned kFrameMs = 33;         // OLED refresh, about 30 fps
 
 // Saved sets and kits in memory. Static: CKernel lives on the stack.
 PresetCache gPresets;
+// Recording: the ring between the audio IRQ and the writer task.
+RecordRing gRecordRing;
+constexpr uint32_t kRecordRingBytes = 64u << 20;  // about 13 s of every track at 24-bit
 
 }  // namespace
 
@@ -23,6 +26,7 @@ MachinePool CKernel::pool_;
 MidiQueue CKernel::usbQueues_[CKernel::kUsbMidiPorts];
 SpscQueue<SyncEvent, 64> CKernel::syncQueues_[CKernel::kUsbMidiPorts];
 MidiQueue CKernel::serialQueue_;
+MidiQueue CKernel::clockQueue_;
 
 CKernel::CKernel()
     : cpu_(CPUSpeedMaximum),
@@ -108,6 +112,15 @@ boolean CKernel::Initialize() {
     console_.arm(static_cast<uint32_t>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000)));
     for (MidiQueue& queue : usbQueues_) synth_.addQueue(&queue);
     synth_.addQueue(&serialQueue_);
+    synth_.addQueue(&clockQueue_);
+
+    if (!gRecordRing.allocate(kRecordRingBytes)) gRecordRing.allocate(kRecordRingBytes / 4);
+    synth_.setRecordRing(&gRecordRing);
+    writer_ = new RecordWriter(&sd_, &gRecordRing);
+    record_ = new RecordControl(synth_, writer_);
+    net_ = new NetService(&sd_, writer_);
+    console_.attach(record_, net_);
+    new RecordTask(writer_);
 
     enterStage(Stage::Audio);
     showMessage("DRUMBOX", "audio...");
@@ -116,11 +129,18 @@ boolean CKernel::Initialize() {
         showMessage("AUDIO FAILED", "no I2S clock?");
         return FALSE;
     }
+    // The network last: WiFi takes a few seconds to come up, the sound
+    // should not wait for it.
+    net_->start(say, this);
     enterStage(Stage::Running);
 
     logger_.Write(kFrom, LogNotice, "ready: EFM drums on MIDI channel %d, SID on %d, CC %u-%u",
                   kKickChannel + 1, kSidChannel + 1, kFirstParamCc, kFirstParamCc + kMaxParams - 1);
     return TRUE;
+}
+
+void CKernel::say(const char* text, void* kernel) {
+    static_cast<CKernel*>(kernel)->showMessage("DRUMBOX", text);
 }
 
 void CKernel::showMessage(const char* line1, const char* line2) {
@@ -184,6 +204,12 @@ void CKernel::offerSync(unsigned source, const SyncEvent& event, unsigned nowMs)
         if (source == kSerialSyncSource) logger_.Write(kFrom, LogNotice, "midi clock master is DIN");
         else logger_.Write(kFrom, LogNotice, "midi clock master is umidi%u", source + 1);
     }
+    MidiMessage clock;
+    clock.status = event.status;
+    clock.data1 = event.data1;
+    clock.data2 = event.data2;
+    clock.timeUs = event.timeUs;
+    clockQueue_.push(clock);
     u8 data[3] = {event.status, event.data1, event.data2};
     for (unsigned i = 0; i < kUsbMidiPorts; ++i) {
         if (i == source || !usbMidi_[i]) continue;
@@ -270,6 +296,8 @@ void CKernel::Run() {
         attachUsbMidi();
         pollSerialMidi(nowMs);
         console_.servicePrograms();
+        record_->service();
+        net_->service();
         forwardSync(nowMs);
         PanelEvent events[8];
         const int nEvents = panel_.poll(events, 8, nowMs);
@@ -291,5 +319,8 @@ void CKernel::Run() {
         // The display transfer above is the long stretch of this loop. Clocks
         // that arrived during it go out before the next plug-and-play scan.
         forwardSync(static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000)));
+        // Let the writer and the network run. They give the CPU back when
+        // they wait for the card or the air.
+        scheduler_.Yield();
     }
 }

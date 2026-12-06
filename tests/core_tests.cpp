@@ -1128,6 +1128,8 @@ void testProject() {
     expect(cache.setOk[1] && !cache.setOk[2] && cache.kitOk[4], "project: sets and kits on the card are as saved");
 }
 
+void runRecordTests(int& fails);
+
 int main() {
     testRelative();
     testController();
@@ -1151,6 +1153,7 @@ int main() {
     testIdleControls();
     testSetPads();
     testProject();
+    runRecordTests(fails);
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;
 }

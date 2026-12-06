@@ -73,7 +73,9 @@ public:
     // left and right may alias none of the inputs.
     void process(const float* dryL, const float* dryR, const float* delaySend, const float* reverbSend,
                  const float* chorusSend, const float* driveSend, float* left, float* right,
-                 int frames);
+                 int frames, float* returnL = nullptr, float* returnR = nullptr);
+    // returnL/R, when given, get the four effect returns alone (before the
+    // master volume and the limiter): the recorder's FX track.
     // Tempo of the incoming clock in BPM, or 0 when there is none. A synced
     // delay falls back to TIME while it is 0.
     void setTempo(float bpm);

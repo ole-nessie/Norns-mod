@@ -6,6 +6,7 @@
 #include "machines.h"
 #include "midi.h"
 #include "preset.h"
+#include "recorder.h"
 #include "voice.h"
 
 // One voice per MIDI channel, like one Octatrack MIDI track per drum.
@@ -51,6 +52,7 @@ enum class SynthOp : uint8_t {
     LoadPads,
     SelectPad,
     ClearMutes,
+    Record,  // a = RecAction; the spec is what record() stored
 };
 
 constexpr int8_t kPadEngineParam = 16;
@@ -119,6 +121,7 @@ public:
     uint8_t machineOnChannel(int midiChannel) const {
         return __atomic_load_n(&kind_[midiChannel], __ATOMIC_RELAXED);
     }
+    float sampleRate() const { return sampleRate_; }
     uint32_t midiCount() const { return __atomic_load_n(&midiCount_, __ATOMIC_RELAXED); }
     // Meters for the master page, with a peak hold that falls back over about a second.
     // Audio time used per callback, in percent of the time the callback covers.
@@ -190,6 +193,22 @@ public:
         return __atomic_exchange_n(&kitRequest_[midiChannel], 0, __ATOMIC_RELAXED);
     }
     bool programPending() const { return __atomic_load_n(&programPending_, __ATOMIC_RELAXED) != 0; }
+
+    // Recording. Setup: the ring the audio side packs samples into. Clock and
+    // transport (0xF8, 0xFA-0xFC, 0xF2) reach the synth through a MIDI queue
+    // like notes, so the recorder starts and stops on the right sample.
+    void setRecordRing(RecordRing* ring) {
+        recordRing_ = ring;
+        recorder_.setRing(ring);
+    }
+    bool recordReady() const { return recordRing_ != nullptr; }
+    const Recorder& recorder() const { return recorder_; }
+    NoteMarkQueue& noteMarks() { return recorder_.marks(); }
+    // Main thread: stores the spec and posts the action.
+    bool record(RecAction action, const RecSpec& spec);
+    // BeatStep Pro SAVE + bottom pad 8: REC presses the console has not taken yet.
+    int takeRecPress() { return __atomic_exchange_n(&recPress_, 0, __ATOMIC_RELAXED); }
+    void addRecPress() { __atomic_fetch_add(&recPress_, 1, __ATOMIC_RELAXED); }
     void audition(bool noteOn);
     // Release every held note on every channel.
     void panic();
@@ -198,6 +217,9 @@ private:
     friend bool applyController(Synth& synth, const MidiMessage& msg);
     void handle(const MidiMessage& msg);
     void render(float* out, int frames, int channels);
+    void renderChannel(int midiChannel, Voice* voice, int frames);
+    // Limiter meter, clip, interleave into `out`, hand the chunk to the recorder.
+    void finishChunk(float* out, int done, int frames, int channels);
     void touchParam(int midiChannel, int index, uint8_t value);
     void writeParam(int midiChannel, int index, uint8_t value);
     void installMachine(int midiChannel, uint8_t kind);
@@ -278,4 +300,8 @@ private:
     uint32_t stageGen_[kChannels] = {};
     uint32_t padsWanted_ = 0;  // channels whose LoadPads could not copy yet
     float scratch_[kBlock] = {};
+    Recorder recorder_;
+    RecSpec recSpec_;
+    RecordRing* recordRing_ = nullptr;
+    int recPress_ = 0;
 };

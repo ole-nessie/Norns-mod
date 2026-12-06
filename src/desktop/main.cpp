@@ -14,6 +14,10 @@
 #include "audio.h"
 #include "display.h"
 #include "file_storage.h"
+#include "host.h"
+#include "recorder.h"
+#include "web_server.h"
+#include "web_thread.h"
 #include "keyboard.h"
 #include "machines.h"
 #include "midi_input.h"
@@ -39,6 +43,41 @@ struct Options {
     std::string midiPort;
     bool list = false;
     bool monitor = false;
+    int webPort = 8080;
+};
+
+// The simulator's stand-in for the Pi's network and firmware update: the
+// page is on 127.0.0.1, and an uploaded firmware is only reported.
+class DesktopHost : public Host, public WebHost {
+public:
+    DesktopHost(DesktopFiles& files, const RecordWriter& writer, int port) : files_(files), writer_(writer) {
+        status_.mode = port > 0 ? NetMode::Cable : NetMode::Off;
+        status_.state = port > 0 ? NetState::Up : NetState::Off;
+        std::snprintf(status_.address, sizeof status_.address, "127.0.0.1:%d", port);
+    }
+    NetStatus netStatus() const override { return status_; }
+    NetMode savedNetMode() const override { return saved_; }
+    void saveNetMode(NetMode mode) override { saved_ = mode; }
+    bool firmwareWaiting() const override { return waiting_; }
+    void installFirmware() override {
+        std::fprintf(stderr, "firmware: the Pi would install %s and restart\n", files_.full("/kernel8.new").c_str());
+        files_.remove("/kernel8.new");
+        waiting_ = false;
+    }
+    void discardFirmware() override {
+        files_.remove("/kernel8.new");
+        waiting_ = false;
+    }
+    bool recordingBusy() const override { return writer_.active(); }
+    void firmwareArrived() override { waiting_ = true; }
+    const char* version() const override { return "desktop " __DATE__; }
+
+private:
+    DesktopFiles& files_;
+    const RecordWriter& writer_;
+    NetStatus status_;
+    NetMode saved_ = NetMode::Off;
+    std::atomic<bool> waiting_{false};
 };
 
 void usage() {
@@ -48,7 +87,8 @@ void usage() {
         "  --audio <name>  playback device name contains <name>\n"
         "  --midi <name>   only open MIDI inputs whose name contains <name>\n"
         "  --list          list audio devices and MIDI inputs, then exit\n"
-        "  --monitor       print incoming MIDI, to check the BeatStep Pro\n");
+        "  --monitor       print incoming MIDI, to check the BeatStep Pro\n"
+        "  --web <port>    serve the drumbox page on 127.0.0.1 (default 8080, 0 for none)\n");
 }
 
 bool parse(int argc, char** argv, Options& o) {
@@ -69,6 +109,10 @@ bool parse(int argc, char** argv, Options& o) {
             o.list = true;
         } else if (arg == "--monitor") {
             o.monitor = true;
+        } else if (arg == "--web") {
+            std::string port;
+            if (!value(port)) return false;
+            o.webPort = std::atoi(port.c_str());
         } else {
             return false;
         }
@@ -164,6 +208,19 @@ int main(int argc, char** argv) {
                    static_cast<int8_t>(kMachineSid), 0});
     static PresetCache presets;
     Console console(synth, &storage, &presets);
+
+    // Recording: 32 MB between the audio thread and the writer.
+    static RecordRing ring;
+    static DesktopFiles files;
+    ring.allocate(32u << 20);
+    synth.setRecordRing(&ring);
+    static RecordWriter writer(&files, &ring);
+    static RecordControl record(synth, &writer);
+    static DesktopHost host(files, writer, opt.webPort);
+    console.attach(&record, &host);
+    static WebServer web(&files, &host);
+    WebThread webThread;
+    if (opt.webPort > 0) webThread.start(&web, opt.webPort);
     console.loadStartup();
     console.arm(nowMs());
 
@@ -202,11 +259,14 @@ int main(int argc, char** argv) {
             else if (key == '\'') console.handle({PanelControl::Encoder, 1, 1}, now);
             else if (key == ',') console.handle({PanelControl::Encoder, 2, -1}, now);
             else if (key == '.') console.handle({PanelControl::Encoder, 2, 1}, now);
+            else if (key == 'r') synth.addRecPress();
             else if (!keys.handle(key, synth)) gRunning = false;
         }
         synth.setTempoTenths(midi.tempoTenths());
         synth.setPlaying(midi.playing(now));
         console.servicePrograms();
+        record.service();
+        writer.service();
         console.tick(now, midi.playing(now));
         if (showPage && console.open()) {
             menuWasOpen = true;
@@ -222,5 +282,6 @@ int main(int argc, char** argv) {
     }
 
     audio.stop();
+    webThread.stop();
     return 0;
 }

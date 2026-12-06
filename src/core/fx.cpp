@@ -359,7 +359,7 @@ void MixFx::updateDelayTarget() {
 
 void MixFx::process(const float* dryL, const float* dryR, const float* delaySend, const float* reverbSend,
                     const float* chorusSend, const float* driveSend, float* left, float* right,
-                    int frames) {
+                    int frames, float* returnL, float* returnR) {
     const float sr = sampleRate_;
     const float center = 0.00325f * sr;
     const float minDelay = 0.0004f * sr;
@@ -449,8 +449,14 @@ void MixFx::process(const float* dryL, const float* dryR, const float* delaySend
 
         // Master volume glides so a knob turn does not click.
         master_ += (masterTarget_ - master_) * 0.002f;
-        float outL = (dryL[i] + echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv) * master_;
-        float outR = (dryR[i] + echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv) * master_;
+        const float wetL = echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv;
+        const float wetR = echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv;
+        if (returnL) {
+            returnL[i] = wetL;
+            returnR[i] = wetR;
+        }
+        float outL = (dryL[i] + wetL) * master_;
+        float outR = (dryR[i] + wetR) * master_;
 
         // Stereo-linked peak limiter: instant attack, 150 ms release.
         const float peakL = fabsf(outL);

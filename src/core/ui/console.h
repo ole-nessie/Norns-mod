@@ -6,6 +6,8 @@
 #include "synth.h"
 
 class Canvas;
+class Host;
+class RecordControl;
 class Storage;
 
 // Every saved set and kit, read once at startup and kept in step with saves,
@@ -32,6 +34,12 @@ public:
     // Remember the edit counter so startup itself is not written back.
     void arm(uint32_t nowMs);
 
+    // Recording and the network page. Either may be null.
+    void attach(RecordControl* record, Host* host) {
+        record_ = record;
+        host_ = host;
+    }
+
     bool open() const { return mode_ != Mode::Play; }
     void handle(const PanelEvent& event, uint32_t nowMs);
     // `playing` holds the autosave while the sequencer runs: an SD write
@@ -46,7 +54,10 @@ public:
     bool update(Canvas& canvas, uint32_t nowMs);
 
 private:
-    enum class Mode : uint8_t { Play, Menu, SetSave, SetLoad, KitSave, KitLoad, Machine, ProjSave, ProjLoad, Notice };
+    enum class Mode : uint8_t {
+        Play, Menu, SetSave, SetLoad, KitSave, KitLoad, Machine, ProjSave, ProjLoad, Notice,
+        Record, Network, Firmware
+    };
 
     void send(const SynthCommand& command);
     // A project load brings the master volume too; a set load leaves it alone.
@@ -86,6 +97,11 @@ private:
     void notify(const char* text, uint32_t nowMs);
     void draw(Canvas& canvas);
     void drawKeys(Canvas& canvas);
+    // record_page.cpp: the RECORD, NETWORK and new-firmware screens.
+    bool handlePages(const PanelEvent& event, uint32_t nowMs);
+    void drawPages(Canvas& canvas, uint32_t nowMs);
+    void serviceRecord(uint32_t nowMs);
+    void recordToggle(uint32_t nowMs);
 
     Synth& synth_;
     Storage* storage_;
@@ -112,4 +128,12 @@ private:
     bool saveHoldDone_ = false;
     char pendingNotice_[16] = {};
     uint8_t kitKind_[kChannels] = {};
+    RecordControl* record_ = nullptr;
+    Host* host_ = nullptr;
+    int recordRow_ = 0;
+    char recordWord_[12] = {};   // last REC answer, shown on the page
+    uint32_t recordWordUntil_ = 0;
+    uint32_t seenTakes_ = 0;
+    Mode beforeFirmware_ = Mode::Play;
+    uint8_t netChoice_ = 0;
 };

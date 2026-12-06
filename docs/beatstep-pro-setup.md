@@ -85,7 +85,7 @@ Page and audition stay on the bottom row: **Mode: Note**, **Channel: 16**,
 | Bottom row 5 | C2 | 48 | COPY: hold, then a number button copies the shown channel there |
 | Bottom row 6 | C#2 | 49 | previous saved set |
 | Bottom row 7 | D2 | 50 | next saved set |
-| Bottom row 8 | D#2 | 51 | audition (plays the selected machine while held) |
+| Bottom row 8 | D#2 | 51 | audition (plays the selected machine while held); with top pad 7 (SAVE) held: REC start/stop |
 
 Click the physical pad position in the MCC picture rather than going by pad
 numbers, since the BSP numbers its pads from the bottom row. All 16 pads are

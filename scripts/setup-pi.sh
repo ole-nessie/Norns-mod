@@ -8,6 +8,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEPS="$ROOT/pi-deps"
 CIRCLE_TAG="Step51.1.1"
 TOOLCHAIN_VERSION="15.2.rel1"
+# Circle's WLAN driver needs its hostap fork; the tag's tarball leaves the
+# submodule empty. This is the commit Step51.1.1 points at.
+HOSTAP_COMMIT="966cab4a3bc958e7ff304a46d91a6172a1bfecaf"
+# WLAN firmware, the revision Circle's addon/wlan/firmware/Makefile pins.
+WLAN_FIRMWARE="c9d3ae6584ab79d19a4f94ccf701e888f9f87a53"
 
 mkdir -p "$DEPS"
 
@@ -34,12 +39,45 @@ if [[ ! -f "$DEPS/circle/Rules.mk" ]]; then
         tar xz -C "$DEPS/circle" --strip-components=1
 fi
 
+if [[ ! -f "$DEPS/circle/addon/wlan/hostap/wpa_supplicant/Makefile" ]]; then
+    echo "Downloading hostap (WLAN supplicant)..."
+    mkdir -p "$DEPS/circle/addon/wlan/hostap"
+    curl -fL "https://codeload.github.com/rsta2/hostap/tar.gz/$HOSTAP_COMMIT" |
+        tar xz -C "$DEPS/circle/addon/wlan/hostap" --strip-components=1
+fi
+
 echo "Building Circle libraries..."
 cd "$DEPS/circle"
 # USE_USB_FIQ lets USB interrupts pre-empt the audio IRQ, which renders the synth.
-./configure -r 3 -p aarch64-none-elf- -d USE_USB_FIQ -f
-./makeall --nosample clean >/dev/null
+# NO_BUSY_WAIT: a card or USB transfer started from a task lets the other
+# tasks run while it waits. The recorder's writer task needs that, or a slow
+# card would stall the main loop (and the clock it forwards).
+flags="-d USE_USB_FIQ -d NO_BUSY_WAIT"
+if [[ "$(cat .drumbox-flags 2>/dev/null)" != "$flags" ]]; then
+    ./configure -r 3 -p aarch64-none-elf- $flags -f
+    ./makeall --nosample clean >/dev/null
+    echo "$flags" > .drumbox-flags
+fi
 ./makeall --nosample
+make -C addon/SDCard
+make -C addon/fatfs
+(cd addon/wlan && ./makeall --nosample)
+
+# WLAN chip firmware for the Pi 3 (43430) and 3B+ (43455): copied to SD:/firmware/.
+mkdir -p "$DEPS/wlan-firmware"
+base="https://github.com/RPi-Distro/firmware-nonfree/raw/$WLAN_FIRMWARE/debian/config/brcm80211"
+for pair in brcmfmac43430-sdio.bin:cypress/cyfmac43430-sdio.bin \
+            brcmfmac43430-sdio.txt:brcm/brcmfmac43430-sdio.txt \
+            brcmfmac43430-sdio.clm_blob:cypress/cyfmac43430-sdio.clm_blob \
+            brcmfmac43455-sdio.bin:cypress/cyfmac43455-sdio-minimal.bin \
+            brcmfmac43455-sdio.txt:brcm/brcmfmac43455-sdio.txt \
+            brcmfmac43455-sdio.clm_blob:cypress/cyfmac43455-sdio.clm_blob; do
+    name="${pair%%:*}"
+    if [[ ! -s "$DEPS/wlan-firmware/$name" ]]; then
+        echo "Downloading WLAN firmware $name..."
+        curl -fsSL -o "$DEPS/wlan-firmware/$name" "$base/${pair#*:}"
+    fi
+done
 
 # Same firmware revision Circle's boot/Makefile pins.
 firmware="$(sed -n 's/^FIRMWARE ?= //p' boot/Makefile)"

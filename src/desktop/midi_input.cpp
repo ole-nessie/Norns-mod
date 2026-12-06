@@ -177,6 +177,7 @@ void MidiInput::open(const std::string& portFilter) {
 std::vector<MidiQueue*> MidiInput::queues() const {
     std::vector<MidiQueue*> out;
     for (const Port& p : ports_) out.push_back(p.queue.get());
+    out.push_back(clockQueue_.get());
     return out;
 }
 
@@ -187,6 +188,11 @@ void MidiInput::forwardSync(int sourceId, const uint8_t* data, int length) {
         std::lock_guard<std::mutex> lock(syncMu_);
         const SyncDecision decision = clockBridge_.accept(sourceId, data[0], nowMs(), nowUs());
         if (decision == SyncDecision::Ignore) return;
+        MidiMessage clock;
+        clock.status = data[0];
+        clock.data1 = length > 1 ? data[1] : 0;
+        clock.data2 = length > 2 ? data[2] : 0;
+        clockQueue_->push(clock);
         if (decision == SyncDecision::NewMaster) {
             const char* name = "midi";
             for (const Port& port : ports_) {

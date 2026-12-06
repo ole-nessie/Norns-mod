@@ -10,8 +10,18 @@ namespace {
 constexpr uint8_t kDrumMapNote = 60;
 }  // namespace
 
+namespace {
+// Recorded stems and effect returns for one render chunk. Static: the Pi
+// keeps the synth on the kernel stack. One synth renders at a time.
+float gStemL[kChannels][256];
+float gStemR[kChannels][256];
+float gReturnL[256];
+float gReturnR[256];
+}  // namespace
+
 Synth::Synth(float sampleRate) : sampleRate_(sampleRate) {
     fxUnit_.prepare(sampleRate_);
+    recorder_.setSampleRate(sampleRate_);
     for (int ch = 0; ch < kChannels; ++ch) {
         for (int s = 0; s < kMixSlots; ++s) mix_[ch][s] = kMixInit[s];
         panGains(kPanCenter, &panL_[ch], &panR_[ch]);
@@ -452,7 +462,21 @@ void Synth::perform(const SynthCommand& command) {
         case SynthOp::LoadPads: loadStagedPads(command.a); break;
         case SynthOp::SelectPad: selectPad(command.a, command.b); break;
         case SynthOp::ClearMutes: clearMutes(); break;
+        case SynthOp::Record: {
+            char codes[kChannels][5] = {};
+            for (int ch = 0; ch < kChannels; ++ch) {
+                const char* code = machineCode(kind_[ch]);
+                for (int i = 0; i < 4 && code && code[i]; ++i) codes[ch][i] = code[i];
+            }
+            recorder_.perform(static_cast<RecAction>(command.a), recSpec_, codes);
+            break;
+        }
     }
+}
+
+bool Synth::record(RecAction action, const RecSpec& spec) {
+    if (action == RecAction::Arm) recSpec_ = spec;
+    return post({SynthOp::Record, static_cast<uint8_t>(action), 0, 0});
 }
 
 void Synth::capture(int midiChannel, KitData& out) const {
@@ -565,6 +589,10 @@ void Synth::panic() {
 }
 
 void Synth::handle(const MidiMessage& msg) {
+    if (msg.status >= 0xF0) {
+        recorder_.clock(msg.status, msg.data1, msg.data2);
+        return;
+    }
     const uint32_t midi = __atomic_load_n(&midiCount_, __ATOMIC_RELAXED) + 1;
     __atomic_store_n(&midiCount_, midi, __ATOMIC_RELAXED);
     if (applyController(*this, msg)) return;
@@ -594,6 +622,7 @@ void Synth::handle(const MidiMessage& msg) {
     VoiceView& view = views_[ch];
 
     if (msg.type() == 0x90 && msg.data2 > 0) {
+        recorder_.note(msg.channel(), msg.data1);
         // FOLW on a DRUMS channel: the hit pad becomes the selected one.
         if (kind_[ch] == kMachineDrums && note >= kDrumFirstNote && note < kDrumFirstNote + kDrumPads &&
             followHits()) {
@@ -683,83 +712,125 @@ void Synth::render(float* out, int frames, int channels) {
         memset(sendR_, 0, sizeof(float) * n);
         memset(sendC_, 0, sizeof(float) * n);
         memset(sendX_, 0, sizeof(float) * n);
+        const bool tracks = recorder_.wantsTracks();
+        const uint32_t trackMask = tracks ? recorder_.trackMask() : 0;
         for (int ch = 0; ch < kChannels; ++ch) {
             Voice* voice = voices_[ch];
-            if (!voice) continue;
-            const bool drumsHere = kind_[ch] == kMachineDrums;
-            if (!audible(ch)) {
-                // Muted: keep the sound running so it comes back mid-note,
-                // but add nothing. The effects tails ring out.
-                memset(tmp_, 0, sizeof(float) * n);
-                voice->render(tmp_, n);
-                continue;
+            const bool stem = (trackMask >> (ch + 1)) & 1u;
+            if (stem) {
+                // The stem is what this channel adds to the dry bus.
+                memcpy(gStemL[ch], dryL_, sizeof(float) * n);
+                memcpy(gStemR[ch], dryR_, sizeof(float) * n);
             }
-            if (drumsHere) {
-                const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;
-                float kitSends[4];
-                for (int k = 0; k < 4; ++k) kitSends[k] = __atomic_load_n(&mix_[ch][1 + k], __ATOMIC_RELAXED) / 127.0f;
-                float toL = 0.0f;
-                float toR = 0.0f;
-                panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
-                const DrumBus bus = {dryL_, dryR_, {sendD_, sendR_, sendC_, sendX_}, scratch_};
-                static_cast<DrumKitVoice*>(voice)->renderMix(bus, n, vol * vol, toL, toR, kitSends);
-                panL_[ch] = toL;
-                panR_[ch] = toR;
-                continue;
-            }
-            memset(tmp_, 0, sizeof(float) * n);
-            voice->render(tmp_, n);
-            const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;
-            const float gain = vol * vol;
-            const float dly = gain * (__atomic_load_n(&mix_[ch][1], __ATOMIC_RELAXED) / 127.0f);
-            const float rev = gain * (__atomic_load_n(&mix_[ch][2], __ATOMIC_RELAXED) / 127.0f);
-            const float cho = gain * (__atomic_load_n(&mix_[ch][3], __ATOMIC_RELAXED) / 127.0f);
-            const float drv = gain * (__atomic_load_n(&mix_[ch][4], __ATOMIC_RELAXED) / 127.0f);
-            float toL = 0.0f;
-            float toR = 0.0f;
-            panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
-            float panL = panL_[ch];
-            float panR = panR_[ch];
-            const float stepL = (toL - panL) / n;
-            const float stepR = (toR - panR) / n;
-            panL_[ch] = toL;
-            panR_[ch] = toR;
-            for (int i = 0; i < n; ++i) {
-                const float s = tmp_[i];
-                panL += stepL;
-                panR += stepR;
-                dryL_[i] += s * gain * panL;
-                dryR_[i] += s * gain * panR;
-                sendD_[i] += s * dly;
-                sendR_[i] += s * rev;
-                sendC_[i] += s * cho;
-                sendX_[i] += s * drv;
+            renderChannel(ch, voice, n);
+            if (stem) {
+                for (int i = 0; i < n; ++i) {
+                    gStemL[ch][i] = dryL_[i] - gStemL[ch][i];
+                    gStemR[ch][i] = dryR_[i] - gStemR[ch][i];
+                }
             }
         }
-        fxUnit_.process(dryL_, dryR_, sendD_, sendR_, sendC_, sendX_, left_, right_, n);
-        {
-            // Peak hold, falling 20 dB a second.
-            const float floor = fxUnit_.limitFloor();
-            const float db = floor < 0.9999f ? -20.0f * log10f(floor) : 0.0f;
-            limitHold_ -= 20.0f * n / sampleRate_;
-            if (db > limitHold_) limitHold_ = db;
-            if (limitHold_ < 0.0f) limitHold_ = 0.0f;
-            __atomic_store_n(&limitTenths_, static_cast<int>(limitHold_ * 10.0f + 0.5f), __ATOMIC_RELAXED);
-        }
-        for (int i = 0; i < n; ++i) {
-            float l = left_[i];
-            float r = right_[i];
-            l = l > 1.0f ? 1.0f : (l < -1.0f ? -1.0f : l);
-            r = r > 1.0f ? 1.0f : (r < -1.0f ? -1.0f : r);
-            float* frame = out + (done + i) * channels;
-            if (channels <= 1) {
-                frame[0] = 0.5f * (l + r);
-            } else {
-                frame[0] = l;
-                frame[1] = r;
-                for (int c = 2; c < channels; ++c) frame[c] = 0.5f * (l + r);
-            }
-        }
+        const bool returns = (trackMask >> kRecFxTrack) & 1u;
+        fxUnit_.process(dryL_, dryR_, sendD_, sendR_, sendC_, sendX_, left_, right_, n,
+                        returns ? gReturnL : nullptr, returns ? gReturnR : nullptr);
+        finishChunk(out, done, n, channels);
         done += n;
     }
+}
+
+void Synth::renderChannel(int ch, Voice* voice, int n) {
+    if (!voice) return;
+    if (!audible(ch)) {
+        // Muted: keep the sound running so it comes back mid-note,
+        // but add nothing. The effects tails ring out.
+        memset(tmp_, 0, sizeof(float) * n);
+        voice->render(tmp_, n);
+        return;
+    }
+    if (kind_[ch] == kMachineDrums) {
+        const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;
+        float kitSends[4];
+        for (int k = 0; k < 4; ++k) kitSends[k] = __atomic_load_n(&mix_[ch][1 + k], __ATOMIC_RELAXED) / 127.0f;
+        float toL = 0.0f;
+        float toR = 0.0f;
+        panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
+        const DrumBus bus = {dryL_, dryR_, {sendD_, sendR_, sendC_, sendX_}, scratch_};
+        static_cast<DrumKitVoice*>(voice)->renderMix(bus, n, vol * vol, toL, toR, kitSends);
+        panL_[ch] = toL;
+        panR_[ch] = toR;
+        return;
+    }
+    memset(tmp_, 0, sizeof(float) * n);
+    voice->render(tmp_, n);
+    const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;
+    const float gain = vol * vol;
+    const float dly = gain * (__atomic_load_n(&mix_[ch][1], __ATOMIC_RELAXED) / 127.0f);
+    const float rev = gain * (__atomic_load_n(&mix_[ch][2], __ATOMIC_RELAXED) / 127.0f);
+    const float cho = gain * (__atomic_load_n(&mix_[ch][3], __ATOMIC_RELAXED) / 127.0f);
+    const float drv = gain * (__atomic_load_n(&mix_[ch][4], __ATOMIC_RELAXED) / 127.0f);
+    float toL = 0.0f;
+    float toR = 0.0f;
+    panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
+    float panL = panL_[ch];
+    float panR = panR_[ch];
+    const float stepL = (toL - panL) / n;
+    const float stepR = (toR - panR) / n;
+    panL_[ch] = toL;
+    panR_[ch] = toR;
+    for (int i = 0; i < n; ++i) {
+        const float s = tmp_[i];
+        panL += stepL;
+        panR += stepR;
+        dryL_[i] += s * gain * panL;
+        dryR_[i] += s * gain * panR;
+        sendD_[i] += s * dly;
+        sendR_[i] += s * rev;
+        sendC_[i] += s * cho;
+        sendX_[i] += s * drv;
+    }
+}
+
+void Synth::finishChunk(float* out, int done, int n, int channels) {
+    {
+        // Peak hold, falling 20 dB a second.
+        const float floor = fxUnit_.limitFloor();
+        const float db = floor < 0.9999f ? -20.0f * log10f(floor) : 0.0f;
+        limitHold_ -= 20.0f * n / sampleRate_;
+        if (db > limitHold_) limitHold_ = db;
+        if (limitHold_ < 0.0f) limitHold_ = 0.0f;
+        __atomic_store_n(&limitTenths_, static_cast<int>(limitHold_ * 10.0f + 0.5f), __ATOMIC_RELAXED);
+    }
+    for (int i = 0; i < n; ++i) {
+        float l = left_[i];
+        float r = right_[i];
+        l = l > 1.0f ? 1.0f : (l < -1.0f ? -1.0f : l);
+        r = r > 1.0f ? 1.0f : (r < -1.0f ? -1.0f : r);
+        left_[i] = l;
+        right_[i] = r;
+        float* frame = out + (done + i) * channels;
+        if (channels <= 1) {
+            frame[0] = 0.5f * (l + r);
+        } else {
+            frame[0] = l;
+            frame[1] = r;
+            for (int c = 2; c < channels; ++c) frame[c] = 0.5f * (l + r);
+        }
+    }
+    // The recorder also counts the frames between clock ticks, so it runs
+    // every chunk, recording or not.
+    const float* lefts[kRecTracks] = {left_};
+    const float* rights[kRecTracks] = {right_};
+    if (recorder_.wantsTracks()) {
+        const uint32_t mask = recorder_.trackMask();
+        for (int ch = 0; ch < kChannels; ++ch) {
+            if (!((mask >> (ch + 1)) & 1u)) continue;
+            lefts[ch + 1] = gStemL[ch];
+            rights[ch + 1] = gStemR[ch];
+        }
+        if ((mask >> kRecFxTrack) & 1u) {
+            lefts[kRecFxTrack] = gReturnL;
+            rights[kRecFxTrack] = gReturnR;
+        }
+    }
+    recorder_.capture(lefts, rights, n);
 }

@@ -61,5 +61,7 @@ private:
     int nextId_ = 0;
     MidiClockBridge clockBridge_;
     std::mutex syncMu_;
+    // The master's clock and transport, for the recorder. Pushed under syncMu_.
+    std::unique_ptr<MidiQueue> clockQueue_ = std::make_unique<MidiQueue>();
     bool monitor_ = false;
 };

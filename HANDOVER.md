@@ -8,38 +8,44 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
 - Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
-## Last session (2026-12-06, later)
+## Last session (2026-12-06, evening)
 
-Built sections 1, 3 and 4 of [docs/plan-drums-machine.md](docs/plan-drums-machine.md) (section 2, BeatStep Pro setup over SysEx, is not built). **Not yet tested on the hardware.**
+Two pieces of work, **neither tested on the norns yet**:
 
-- **DRUMS machine** (`src/core/drum_kit.*`): 16 pads on one channel, notes 36-51. Each pad is an 808, EFM DR or METAL drum with its own page 2 (LEV PAN VEL CHOK DLY REV CHO DRV). Encoder 6 selects the pad, encoder 5 its engine, a pad hit selects it when FOLW allows. The DEMO set now puts a DRUMS kit on channel 10 instead of the drum map. Sets and kits carry the pads in a trailer, so old files load unchanged; the file header's length is 32-bit now.
-- **Mutes and solo**: hold top pad 5 (MUTE) or 6 (SOLO) and press number buttons. Not saved; a set load clears them.
-- **Channel strip** at the bottom of every page: which channels hold a machine, which play right now, which are silent; a muted shown channel has its "CH n" reversed.
-- **Idle controls**: encoders 7/8/13/14 vol, pan, delay, reverb of the shown channel; 15 tone. Top pad 7 held 1 s saves over the current set; bottom pad 5 + number button copies a channel; bottom pads 6/7 step sets.
-- The separate drum machines and the drum map stay, for the Octatrack.
-- Manual, setup doc and docs/handover.md updated.
+1. **DRUMS machine, mutes/solo, channel strip, idle controls** (commit fbe1340): see [docs/plan-drums-machine.md](docs/plan-drums-machine.md) sections 1, 3, 4.
+2. **Recording, network, firmware update** (this commit):
+   - Menu > RECORD: LOOP (one loop, cut on the clock; length AUTO-detected from the notes, or 1-32 bars) or TAKE (Start to Stop + 2 s). Master WAV, plus per-channel stems and an effects track when STEMS is ON. 24 or 16 bit. Files in `SD:/drumbox/rec/`.
+   - REC also from the BeatStep Pro: hold SAVE (top pad 7) and press bottom pad 8.
+   - Menu > NETWORK: OFF / WIFI / CABLE, applied at power-up. Page at http://drumbox.local: download, delete, upload a new `kernel8.img` (the norns asks K3 before installing; the old one is kept as `kernel8.old`).
+   - Circle now builds with `NO_BUSY_WAIT` and a scheduler; the recorder writes from its own task.
 
 ## Test on the norns
 
-The BeatStep Pro template needs new entries first (MCC, channel 16): pads 40, 41, 42 and 48, 49, 50 as notes in **Gate** mode, encoders 7, 8, 13, 14, 15 as CCs, Relative #1. See [docs/beatstep-pro-setup.md](docs/beatstep-pro-setup.md).
+First run `scripts/setup-pi.sh` (rebuilds Circle with WiFi), `scripts/build-pi.sh`, and copy **all** of `dist/sdcard/` (now with a `firmware/` folder and `wpa_supplicant.conf.example`).
 
-1. Load DEMO, play the drum sequencer on channel 10: all 16 pads sound. Encoder 6 walks pads, encoder 5 changes a pad's engine, page 2 edits LEV/PAN/sends; CHOK 1 hats cut each other.
-2. Mute and solo during playback; the strip shows them; loading a set clears them.
-3. Encoders 7/8/13/14/15 while playing; COPY a channel; hold SAVE, reload the set; step sets with bottom pads 6/7.
-4. Save a set with DRUMS, power-cycle, load it; save and load a project. Watch CPU with two or three busy DRUMS channels (about 3% on the Mac).
-5. Earlier FOLW checks: stopped, a drum-mapped hit shows its channel; ON follows while playing too.
+The BeatStep Pro template needs the DRUMS-session entries first (MCC, channel 16): pads 40, 41, 42 and 48, 49, 50 as notes in **Gate** mode, encoders 7, 8, 13, 14, 15 as CCs, Relative #1. See [docs/beatstep-pro-setup.md](docs/beatstep-pro-setup.md).
+
+1. Boots, plays as before; CPU on the master page about as before (the scheduler should cost nothing).
+2. DRUMS: load DEMO, play the drum sequencer on channel 10; encoder 6 walks pads, encoder 5 changes a pad's engine, page 2 edits LEV/PAN/sends; CHOK 1 hats cut each other.
+3. Mute/solo while playing; the strip shows them; a set load clears them. Encoders 7/8/13/14/15; COPY; hold SAVE; step sets with bottom pads 6/7.
+4. RECORD, TAKE, STEMS OFF: record 30 s with the sequencer; check the file on a computer. Then STEMS ON with a busy set: watch for CARD TOO SLOW and clicks; note the card model.
+5. RECORD, LOOP, AUTO with the DEMO pattern: LENGTH shows the bars after two loops; the file loops cleanly in a DAW.
+6. Clock forwarding to the BeatStep Pro stays steady while a take with stems is written.
+7. NETWORK: put `wpa_supplicant.conf` on the card, set WIFI, restart: NETWORK shows UP and an address; drumbox.local opens from a Mac; download a take; delete one; audio stays clean while downloading. Also try CABLE.
+8. Firmware: upload this same `kernel8.img` from the page, K3: it restarts into it and `kernel8.old` is on the card.
 
 ## Open issues and next steps
 
-- Next: section 2 of the plan, the BeatStep Pro set up over USB SysEx. Its SysEx facts are community reverse engineering, not Arturia: check them on the unit before writing settings to it.
-- No per-pad mutes: the drum sequencer sends the same notes as live hits. Use LEV for now.
+- Everything above is untested on hardware. Unknowns: SD write speed with stems (SDHOST is PIO: about 40 µs of IRQ time per 512-byte block), WiFi driver load on the audio IRQ, mDNS on the user's network.
+- BeatStep Pro setup over USB SysEx (section 2 of the plan) is not built. Its SysEx facts are community reverse engineering: check them on the unit first.
+- No per-pad mutes on DRUMS. The web page has no password (network is off by default).
 - The Octatrack menu names for program change send are from memory; check them on the unit.
 
 ## Build, run, test
 
 ```sh
-cmake -S . -B build && cmake --build build && ./build/drumbox
-scripts/setup-pi.sh   # once
+cmake -S . -B build && cmake --build build && ./build/drumbox   # page on http://127.0.0.1:8080, 'r' = REC
+scripts/setup-pi.sh   # once, and again after this session (Circle flags and WiFi libs changed)
 scripts/build-pi.sh   # writes dist/sdcard/
 ctest --test-dir build   # tests/core_tests.cpp
 ```
@@ -56,3 +62,6 @@ ctest --test-dir build   # tests/core_tests.cpp
 - MIDI waits behind a program change until `Console::servicePrograms` posts `ProgramDone`. Call `servicePrograms` on every main-loop pass.
 - The drive effect has a small DC offset by design and a DC blocker after it. For about a second after power-up the blocker settles in both channels. Tests that check for silence must run the synth for a couple of seconds first.
 - Keep edits on the audio side (`Synth::post` / controller), like everything else.
+- The Pi main loop must call `scheduler_.Yield()` every pass, or the recorder's writer and the network never run. Anything that waits on the card or USB from a task now yields (NO_BUSY_WAIT).
+- Clock and transport reach `Synth::handle` (statuses 0xF0 and up go to the recorder before anything else). Don't let them reach the controller.
+- `RecordControl` and `LoopDetector` are big: static storage only. `Synth` is about 28 KB on the kernel stack.

@@ -94,7 +94,9 @@ bool applyController(Synth& synth, const MidiMessage& msg) {
     if (!noteOn && !noteOff) return true;
 
     if (msg.data1 == kAuditionPad) {
-        synth.audition(noteOn);
+        // With SAVE held it is the REC button instead.
+        if (noteOn && synth.held(kHoldSave)) synth.addRecPress();
+        else synth.audition(noteOn);
         return true;
     }
     const struct { uint8_t note; HoldBit hold; } holds[] = {

@@ -10,9 +10,9 @@
 
 namespace {
 
-constexpr int kMenuCount = 8;
-const char* const kMenu[kMenuCount] = {"SET SAVE", "SET LOAD", "KIT SAVE",  "KIT LOAD",
-                                       "MACHINE",  "FX",       "PROJ SAVE", "PROJ LOAD"};
+constexpr int kMenuCount = 10;
+const char* const kMenu[kMenuCount] = {"SET SAVE", "SET LOAD",  "KIT SAVE",  "KIT LOAD", "MACHINE",
+                                       "FX",       "PROJ SAVE", "PROJ LOAD", "RECORD",   "NETWORK"};
 constexpr int kMenuRows = 6;  // the rest scrolls
 constexpr uint32_t kQuietMs = 3000;
 constexpr uint32_t kForceMs = 30000;
@@ -546,6 +546,7 @@ void Console::confirm(uint32_t nowMs) {
 
 void Console::handle(const PanelEvent& event, uint32_t nowMs) {
     if (mode_ == Mode::Notice) return;
+    if (handlePages(event, nowMs)) return;
     const bool key = event.control == PanelControl::Key && event.delta > 0;
     const bool encoder = event.control == PanelControl::Encoder && event.delta != 0;
     if (!key && !encoder) return;
@@ -590,6 +591,10 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
             else if (menuIndex_ == 3) enterSlot(Mode::KitLoad);
             else if (menuIndex_ == 6) enterSlot(Mode::ProjSave);
             else if (menuIndex_ == 7) enterSlot(Mode::ProjLoad);
+            else if (menuIndex_ == 8 || menuIndex_ == 9) {
+                mode_ = menuIndex_ == 8 ? Mode::Record : Mode::Network;
+                drawn_ = false;
+            }
             else if (menuIndex_ == 5) {
                 send({SynthOp::FocusFx, 1, 0, 0});
                 mode_ = Mode::Play;
@@ -793,6 +798,7 @@ void Console::tick(uint32_t nowMs, bool playing) {
         notify(pendingNotice_, nowMs);
         pendingNotice_[0] = '\0';
     }
+    serviceRecord(nowMs);
     serviceSaveHold(nowMs);
     const uint32_t serial = synth_.editSerial();
     if (serial != seenSerial_) {
@@ -818,6 +824,11 @@ bool Console::update(Canvas& canvas, uint32_t nowMs) {
         mode_ = back_ == Mode::Play ? Mode::Play : Mode::Menu;
         drawn_ = false;
         if (mode_ == Mode::Play) return false;
+    }
+    if (mode_ == Mode::Record || mode_ == Mode::Network || mode_ == Mode::Firmware) {
+        // Live pages: the take's time, the network coming up.
+        drawPages(canvas, nowMs);
+        return true;
     }
     if (drawn_) return false;
     draw(canvas);
