@@ -9,6 +9,9 @@ struct MidiMessage {
     uint8_t status = 0;
     uint8_t data1 = 0;
     uint8_t data2 = 0;
+    // When it arrived, in microseconds of the same clock Synth::process gets.
+    // 0 means unknown: the synth plays it at the start of the next block.
+    uint32_t timeUs = 0;
 
     uint8_t type() const { return status & 0xF0; }
     uint8_t channel() const { return status & 0x0F; }

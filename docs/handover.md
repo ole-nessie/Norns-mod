@@ -61,7 +61,11 @@ scripts/build-pi.sh
 
 Copy the contents of `dist/sdcard/` to the FAT boot partition of the norns card. `config.txt` forces 64-bit mode and `kernel8.img`. Files the synth writes (`SD:/drumbox/`) live on that same partition. A failed SD mount still boots; saves then fail and the screen says the card is missing.
 
-Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ. Leave that in place. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz, and MIDI notes are applied at the start of each chunk.
+Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ. Leave that in place. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz.
+
+MIDI timing: each USB and DIN message is stamped with the microsecond timer when it arrives (`MidiMessage::timeUs`), and `DrumboxSound::GetChunk` passes the time of the call to `Synth::process`. A message then plays exactly one chunk after it arrived, at its own sample: the timing between notes is kept, at the cost of one chunk (2.7 ms) of fixed latency, instead of every note snapping to the start of the next chunk (0-2.7 ms of jitter). `Synth::process` sorts the block's messages by frame and renders the voices in segments between them. Untimed messages (the panel, the desktop simulator) still play at the start of the block. The desktop simulator does not time its MIDI.
+
+CKernel lives on main()'s 128 KB stack, and the audio IRQ runs on top of it. The machine pool and the MIDI queues are static members so the object stays small (about 48 KB). Put new large buffers in static storage too, as `src/core/fx.cpp` and `PresetCache` do.
 
 ## Hardware
 

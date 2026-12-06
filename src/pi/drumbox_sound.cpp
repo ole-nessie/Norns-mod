@@ -11,7 +11,7 @@ DrumboxSound::DrumboxSound(CInterruptSystem* interrupt, Synth* synth)
 unsigned DrumboxSound::GetChunk(u32* buffer, unsigned chunkSize) {
     if (chunkSize > kChunkWords) chunkSize = kChunkWords;
     const u64 start = CTimer::GetClockTicks64();
-    synth_->process(scratch_, static_cast<int>(chunkSize / 2), 2);
+    synth_->process(scratch_, static_cast<int>(chunkSize / 2), 2, static_cast<u32>(start));
     const u64 used = CTimer::GetClockTicks64() - start;
     synth_->reportLoad(static_cast<float>(used) / CLOCKHZ,
                        static_cast<float>(chunkSize / 2) / kSampleRate);

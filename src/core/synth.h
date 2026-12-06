@@ -68,7 +68,11 @@ public:
     void perform(const SynthCommand& command);
 
     // Audio side: drains the queues, then renders interleaved float frames.
-    void process(float* out, int frames, int channels);
+    // With `nowUs` (the time of this call, same clock as MidiMessage::timeUs),
+    // each timed message plays one block after it arrived, at its own sample,
+    // instead of at the start of the block: steady timing for one block of
+    // extra latency. Without it, or for untimed messages, they play at the start.
+    void process(float* out, int frames, int channels, uint32_t nowUs = 0);
 
     // UI side.
     const Voice* voiceOnChannel(int midiChannel) const {
@@ -142,6 +146,7 @@ public:
 private:
     friend bool applyController(Synth& synth, const MidiMessage& msg);
     void handle(const MidiMessage& msg);
+    void render(float* out, int frames, int channels);
     void touchParam(int midiChannel, int index, uint8_t value);
     void writeParam(int midiChannel, int index, uint8_t value);
     void installMachine(int midiChannel, uint8_t kind);
@@ -151,6 +156,13 @@ private:
     int pageCount(int midiChannel) const;
 
     static constexpr int kBlock = 256;
+    static constexpr int kMaxEvents = 256;  // per process() call; the rest wait a block
+
+    struct TimedMessage {
+        MidiMessage msg;
+        int at;  // frame within this call
+    };
+    TimedMessage events_[kMaxEvents];
 
     float sampleRate_;
     MachinePool* pool_ = nullptr;

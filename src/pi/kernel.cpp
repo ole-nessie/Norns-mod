@@ -151,6 +151,7 @@ void CKernel::usbMidiPacket(unsigned, u8* packet, unsigned length, unsigned devi
     msg.status = packet[0];
     msg.data1 = packet[1];
     msg.data2 = length > 2 ? packet[2] : 0;
+    msg.timeUs = CTimer::GetClockTicks();
     instance_->usbQueues_[device - 1].push(msg);
 }
 
@@ -234,7 +235,10 @@ void CKernel::pollSerialMidi(unsigned nowMs) {
             sppNeed_ = 2;
             continue;
         }
-        if (serialParser_.feed(byte, msg)) serialQueue_.push(msg);
+        if (serialParser_.feed(byte, msg)) {
+            msg.timeUs = CTimer::GetClockTicks();
+            serialQueue_.push(msg);
+        }
     }
 }
 

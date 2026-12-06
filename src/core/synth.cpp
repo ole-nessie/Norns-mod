@@ -390,9 +390,7 @@ void Synth::handle(const MidiMessage& msg) {
     }
 }
 
-void Synth::process(float* out, int frames, int channels) {
-    // Events are applied at the start of the callback, so timing is quantised
-    // to the audio period.
+void Synth::process(float* out, int frames, int channels, uint32_t nowUs) {
     SynthCommand command;
     while (commands_.pop(command)) perform(command);
 
@@ -404,13 +402,50 @@ void Synth::process(float* out, int frames, int channels) {
             __atomic_store_n(&programPending_, 0, __ATOMIC_RELAXED);
         }
     }
-    MidiMessage msg;
-    for (int q = 0; q < queueCount_ && !programPending_; ++q) {
-        while (!programPending_ && queues_[q]->pop(msg)) handle(msg);
-    }
-
     fxUnit_.setTempo(__atomic_load_n(&tempoTenths_, __ATOMIC_RELAXED) / 10.0f);
 
+    // Gather this block's MIDI, each at the frame where it belongs: one block
+    // after it arrived. Messages that waited longer (behind a program change)
+    // play at the start.
+    const uint32_t latencyUs = static_cast<uint32_t>(frames * 1000000.0f / sampleRate_);
+    const float framesPerUs = sampleRate_ / 1000000.0f;
+    int count = 0;
+    MidiMessage msg;
+    for (int q = 0; q < queueCount_ && !programPending_; ++q) {
+        while (!programPending_ && count < kMaxEvents && queues_[q]->pop(msg)) {
+            if (msg.type() == 0xC0) {
+                // Program change: it holds everything after it until the new sound is in.
+                handle(msg);
+                break;
+            }
+            int at = 0;
+            if (nowUs != 0 && msg.timeUs != 0) {
+                const int32_t ahead = static_cast<int32_t>(msg.timeUs + latencyUs - nowUs);
+                at = ahead <= 0 ? 0 : static_cast<int>(ahead * framesPerUs);
+                if (at > frames - 1) at = frames - 1;
+            }
+            // Sorted by frame; equal frames keep their arrival order.
+            int i = count++;
+            while (i > 0 && events_[i - 1].at > at) {
+                events_[i] = events_[i - 1];
+                --i;
+            }
+            events_[i] = {msg, at};
+        }
+    }
+
+    int pos = 0;
+    for (int e = 0; e < count; ++e) {
+        if (events_[e].at > pos) {
+            render(out + pos * channels, events_[e].at - pos, channels);
+            pos = events_[e].at;
+        }
+        handle(events_[e].msg);
+    }
+    if (pos < frames) render(out + pos * channels, frames - pos, channels);
+}
+
+void Synth::render(float* out, int frames, int channels) {
     int done = 0;
     while (done < frames) {
         const int n = frames - done < kBlock ? frames - done : kBlock;

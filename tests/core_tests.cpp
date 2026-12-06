@@ -489,6 +489,62 @@ void testProgramChange() {
     expect(cache.setOk[0], "a saved set goes into the cache");
 }
 
+// First frame of the left channel that is not silent, or -1.
+int onset(const float* frames, int n) {
+    for (int i = 0; i < n; ++i) {
+        if (fabsf(frames[2 * i]) > 1e-6f) return i;
+    }
+    return -1;
+}
+
+void testTimedNotes() {
+    // 256 frames at 48 kHz is 5333 us: a note plays one block after it arrived.
+    const uint32_t block = 5333;
+    static Rig r;
+    // Let the drive's DC blocker settle so the output is silent before the note.
+    for (int i = 0; i < 400; ++i) r.synth.process(r.frames, 256, 2, 1000);
+
+    uint32_t now = 10000000;
+    MidiMessage note{0x90, 60, 127};
+    note.timeUs = now - block + 1000;  // arrived 1 ms into the previous block
+    r.queue.push(note);
+    r.synth.process(r.frames, 256, 2, now);
+    const int at = onset(r.frames, 256);
+    expect(at >= 47 && at <= 50, "a timed note starts at its own sample (1 ms = 48 frames)");
+
+    // Without a time it plays at the start of the block, as before.
+    for (int i = 0; i < 400; ++i) r.synth.process(r.frames, 256, 2, now += block);
+    MidiMessage loose{0x90, 60, 127};
+    r.queue.push(loose);
+    r.synth.process(r.frames, 256, 2, now += block);
+    expect(onset(r.frames, 256) <= 1, "an untimed note plays at the start");
+
+    // Older than a block (it waited, say behind a program change): the start, not the past.
+    for (int i = 0; i < 400; ++i) r.synth.process(r.frames, 256, 2, now += block);
+    MidiMessage late{0x90, 60, 127};
+    late.timeUs = now - 3 * block;
+    r.queue.push(late);
+    r.synth.process(r.frames, 256, 2, now += block);
+    expect(onset(r.frames, 256) <= 1, "a late note plays at the start");
+
+    // Two notes in one block keep their spacing: a parameter change between
+    // them reaches only the second.
+    static Rig s;
+    MidiMessage cc{0xB1, kFirstParamCc + SidVoice::WAVE, 100};
+    MidiMessage first{0x91, 48, 100};
+    MidiMessage second{0x91, 50, 100};
+    uint32_t t = 20000000;
+    first.timeUs = t - block + 500;
+    cc.timeUs = t - block + 2000;
+    second.timeUs = t - block + 4000;
+    s.queue.push(second);  // queued out of order: the time decides
+    s.queue.push(cc);
+    s.queue.push(first);
+    s.synth.process(s.frames, 256, 2, t);
+    expect(s.synth.view(1).value(SidVoice::WAVE) == 100, "timed CC applied within the block");
+    expect(s.synth.view(1).triggerCount() == 2, "both timed notes played");
+}
+
 void testMachineList() {
     expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
     bool unique = true;
@@ -511,6 +567,7 @@ int main() {
     testSetLoadFits();
     testTempoAndSyncedDelay();
     testProgramChange();
+    testTimedNotes();
     testMachineList();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;
