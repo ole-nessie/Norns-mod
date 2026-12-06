@@ -139,7 +139,7 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
         kitBytes = kKitVoiceBytes;
     } else {
         const int stripSizes[] = {kMixBytes, 5, 4};
-        const int fxSizes[] = {kFxParams, 17, 16};
+        const int fxSizes[] = {kFxParams, 19, 17, 16};
         for (int strip : stripSizes) {
             for (int fx : fxSizes) {
                 if (channels == 0 && n == 12 + kChannels * (kKitVoiceBytes + strip) + fx) {

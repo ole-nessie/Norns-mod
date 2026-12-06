@@ -45,8 +45,8 @@ const ParamInfo kFxDrive[4] = {
     {"DRV", 80}, {"SAG", 70}, {"TONE", 96}, {"LEV", 88},
 };
 
-const ParamInfo kFxMasterVol[3] = {
-    {"VOL", kMasterUnity}, {"DRUM", 0}, {"PAD1", 0},
+const ParamInfo kFxMasterVol[4] = {
+    {"VOL", kMasterUnity}, {"DRUM", 0}, {"PAD1", 0}, {"FOLW", kFollowStopped},
 };
 
 // Just under full scale, so the codec never sees a clipped sample.
@@ -60,7 +60,7 @@ const ParamInfo kMix[kMixSlots] = {
 const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0, kMixPan};
 
 const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88,
-                                    kMasterUnity, 0, 0, 0};
+                                    kMasterUnity, 0, 0, 0, kFollowStopped};
 
 const char* const kModeNames[] = {"OFF", "I", "II", "I+II"};
 
@@ -136,7 +136,7 @@ const ParamInfo* fxParams(int page) {
 int fxSlots(int page) {
     if (page == 0) return 5;
     if (page == 2) return 3;
-    if (page == kFxMasterPage) return 3;
+    if (page == kFxMasterPage) return 4;
     return 4;
 }
 
@@ -145,7 +145,10 @@ int fxParamIndex(int page, int slot) {
     if (page == 1) return 4 + slot;
     if (page == 2) return 8 + slot;
     if (page == 3) return 11 + slot;
-    if (page == kFxMasterPage) return slot == 0 ? kFxMaster : slot == 1 ? kFxDrumIn : kFxDrumStart;
+    if (page == kFxMasterPage) {
+        const int master[] = {kFxMaster, kFxDrumIn, kFxDrumStart, kFxDrumFollow};
+        return master[slot < 4 ? slot : 3];
+    }
     return slot >= 4 ? kFxDelaySync : slot;
 }
 
@@ -159,6 +162,7 @@ int fxSlotOf(int page, int index) {
 uint8_t fxMax(int index) {
     if (index == kFxDrumIn) return kChannels;
     if (index == kFxDrumStart) return kChannels - 1;
+    if (index == kFxDrumFollow) return kFollowAlways;
     return 127;
 }
 
@@ -221,6 +225,10 @@ const char* formatFxValue(int index, uint8_t value, char* buf) {
     }
     if (index == 8) return kModeNames[value * 4 / 128];
     if (index == kFxDelaySync) return kSyncNames[syncChoice(value)];
+    if (index == kFxDrumFollow) {
+        const char* const names[] = {"OFF", "STOP", "ON"};
+        return names[value <= kFollowAlways ? value : kFollowAlways];
+    }
     if (index == kFxDrumIn || index == kFxDrumStart) {
         // "OFF" or "CH1" to "CH15".
         const int ch = index == kFxDrumIn ? value : value + 1;

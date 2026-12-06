@@ -194,6 +194,8 @@ Center, pad 1 bottom left), which is the default. Each pad plays its channel at
 note 60. PAD1 at channel 1 shares the Octatrack's kit; PAD1 at channel 5 with
 the Octatrack on 1-4 gives the pads their own drums. Never put the drum
 sequencer on channel 16: the Control Mode pads use the same notes there.
+FOLW (encoder 4) makes a pad hit show that drum's channel: STOP (default) only
+while the clock is stopped, ON always, OFF never.
 
 If both devices send clock, the norns stays with whichever started, until
 that one has been silent for about half a second. Leave the BeatStep Pro on

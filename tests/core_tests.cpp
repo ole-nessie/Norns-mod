@@ -563,9 +563,9 @@ void testDrumMap() {
     expect(!strcmp(formatFxValue(kFxDrumIn, 0, buf), "OFF"), "drum map: 0 is off");
     expect(!strcmp(formatFxValue(kFxDrumIn, 11, buf), "CH11"), "drum map: input channel shows CH11");
     expect(!strcmp(formatFxValue(kFxDrumStart, 0, buf), "CH1"), "drum map: PAD1 is 1-based on screen");
-    expect(fxSlots(kFxMasterPage) == 3 && fxParamIndex(kFxMasterPage, 1) == kFxDrumIn &&
-               fxParamIndex(kFxMasterPage, 2) == kFxDrumStart,
-           "drum map: DRUM and PAD1 follow VOL on the master page");
+    expect(fxSlots(kFxMasterPage) == 4 && fxParamIndex(kFxMasterPage, 1) == kFxDrumIn &&
+               fxParamIndex(kFxMasterPage, 2) == kFxDrumStart && fxParamIndex(kFxMasterPage, 3) == kFxDrumFollow,
+           "drum map: DRUM, PAD1 and FOLW follow VOL on the master page");
 
     static Rig r;
     Synth& s = r.synth;
@@ -620,11 +620,49 @@ void testDrumMap() {
     // A set saved before the drum map (17 FX bytes) still loads, map off.
     set.fx[kFxDrumIn] = 0;
     const int n = encodeSet(set, 2, file, kPresetBytes);
-    const int shorter = truncatePayload(file, n, 2);
+    const int shorter = truncatePayload(file, n, kFxParams - 17);
     SetData out;
     uint32_t seq = 0;
     expect(decodeSet(file, shorter, out, seq) && out.fx[kFxDrumIn] == 0 && out.fx[kFxDelaySync] == set.fx[kFxDelaySync],
            "drum map: a set from before it loads");
+}
+
+// FOLW: a drum pad hit shows its channel, by default only while the clock is stopped.
+void testDrumFollow() {
+    char buf[8];
+    expect(fxDefault(kFxDrumFollow) == kFollowStopped && !strcmp(formatFxValue(kFxDrumFollow, 1, buf), "STOP"),
+           "follow: STOP by default");
+    static Rig r;
+    Synth& s = r.synth;
+    for (int ch = 2; ch < 5; ++ch) s.perform({SynthOp::SetMachine, static_cast<uint8_t>(ch), static_cast<int8_t>(kMachine808), 0});
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 10});
+    s.perform({SynthOp::SetFx, kFxDrumStart, 0, 2});
+    s.perform({SynthOp::FocusChannel, 0, 0, 0});
+
+    r.send(0x99, 37, 100);  // pad 2 -> channel 4
+    expect(s.focusedChannel() == 3, "follow: a pad hit shows its channel while stopped");
+    r.send(0x99, 37, 0);
+    r.send(0x99, 36, 0);    // velocity 0 is a note-off
+    expect(s.focusedChannel() == 3, "follow: a note-off does not move the screen");
+
+    s.setPlaying(true);
+    r.send(0x99, 36, 100);
+    expect(s.focusedChannel() == 3, "follow: STOP stays put while the clock runs");
+    s.perform({SynthOp::SetFx, kFxDrumFollow, 0, kFollowAlways});
+    r.send(0x99, 36, 100);
+    expect(s.focusedChannel() == 2, "follow: ON follows while playing");
+    r.send(0x99, 45, 100);  // pad 10 -> channel 12, empty
+    expect(s.focusedChannel() == 2, "follow: an empty channel is not shown");
+
+    s.perform({SynthOp::FocusFx, 1, 0, 0});
+    r.send(0x99, 37, 100);
+    expect(s.editingFx() && s.focusedChannel() == 2, "follow: an open effect page stays");
+    s.perform({SynthOp::SetFx, kFxDrumFollow, 0, 9});
+    expect(s.fxValue(kFxDrumFollow) == kFollowAlways, "follow: clamps to ON");
+    s.perform({SynthOp::SetFx, kFxDrumFollow, 0, kFollowOff});
+    s.perform({SynthOp::FocusChannel, 0, 0, 0});
+    r.send(0x99, 36, 100);
+    expect(s.focusedChannel() == 0, "follow: OFF never moves the screen");
 }
 
 // K2/K3 on the delay page reach SYNC, the fifth cell, and wrap from it to TIME.
@@ -776,6 +814,7 @@ int main() {
     testTimedNotes();
     testMachineList();
     testDrumMap();
+    testDrumFollow();
     testFxSlots();
     testDemoSet();
     testProject();

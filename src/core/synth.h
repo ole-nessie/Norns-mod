@@ -116,6 +116,8 @@ public:
     // Main thread: tempo of the incoming MIDI clock in tenths of a BPM, 0 for none.
     void setTempoTenths(uint32_t tenths) { __atomic_store_n(&tempoTenths_, tenths, __ATOMIC_RELAXED); }
     uint32_t tempoTenths() const { return __atomic_load_n(&tempoTenths_, __ATOMIC_RELAXED); }
+    // Whether the incoming MIDI clock is running; FOLW STOP uses it.
+    void setPlaying(bool playing) { __atomic_store_n(&playing_, playing ? 1 : 0, __ATOMIC_RELAXED); }
     // Audio side, after process(): how long that call took, against its budget.
     void reportLoad(float usedSeconds, float budgetSeconds);
     uint32_t editSerial() const { return __atomic_load_n(&editSerial_, __ATOMIC_RELAXED); }
@@ -189,6 +191,7 @@ private:
     float limitHold_ = 0.0f;
     int loadPercent_ = 0;
     uint32_t tempoTenths_ = 0;
+    uint8_t playing_ = 0;
     int setRequest_ = 0;
     int kitRequest_[kChannels] = {};
     uint8_t programPending_ = 0;

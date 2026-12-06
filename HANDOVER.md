@@ -10,20 +10,21 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 ## Last session (2026-12-06)
 
-- **Projects** (latest commit): PROJ SAVE / PROJ LOAD at the end of the menu (it scrolls now). One file, `proj_NN.bin` (8 slots), holds the current sound with master volume and drum map, all 16 sets and all 64 kits. Loading replaces the card's sets and kits with the project's.
-- **DEMO set** in set slot 16, built in like the factory kits: SID lead on 1, 303 on 2, 808 drums on 3-15, drum map channel 10 onto 3. Works with a BeatStep Pro at its factory channels (1, 2, drums 10).
-- **Sets now carry the drum map** (changed from the previous commit, where set loads skipped it): a song's drum layout belongs to the song. Master volume still stays out of sets.
-- **Drum map** (`c72f9e9`): DRUM and PAD1 on the MASTER page spread the BeatStep Pro drum pads (notes 36-51) over channels. Also fixed K2/K3 and E3 on effect pages.
-- **User manual** (`docs/manual.html`, published as a private artifact). Sources and scripts in `docs/manual-src/`.
-- Earlier the same day, all tested on the hardware: CHORD level, set-load queue fix, delay SYNC, program change, kernel stack, timed MIDI, pan, autosave hold, meters, tests. On 2026-12-05: master volume and limiter.
+- **FOLW** (latest): a fourth cell on the MASTER page, encoder 4. A drum-mapped pad hit shows that drum's channel. STOP (default) only while the clock is stopped, ON always, OFF never. A player preference like the master volume: sets don't change it. FX block is now 20 bytes; 19-byte sets still load.
+- **Plan for what's next:** [docs/plan-drums-machine.md](docs/plan-drums-machine.md) covers mutes with a strip on the screen, jobs for the idle encoders and pads, the BeatStep Pro set up automatically over USB SysEx, and a DRUMS machine that holds a whole kit on one channel. It's a proposal; nothing in it is built.
+- Earlier the same day, all confirmed on the hardware: projects, DEMO set (slot 16), sets carrying the drum map, the drum map itself, user manual, CHORD level, set-load queue fix, delay SYNC, program change, kernel stack, timed MIDI, pan, autosave hold, meters, tests. On 2026-12-05: master volume and limiter.
+- `main` and `bsp-and-storage` were merged; work on `main`.
 
 ## Test on the norns
 
-Everything listed under the last session is confirmed working on the hardware. Items worth rechecking after future changes: project load time on the card, CPU with a full kit and dense patterns, and BeatStep Pro timing over a long song.
+1. FOLW: load the DEMO set, stop the BeatStep Pro, hit drum pads: the screen follows each pad's channel. Start the sequencer: the screen stays put. Set FOLW ON: it follows while playing. An effect page stays open when pads are hit.
+2. After a power cycle FOLW keeps its value; loading a set doesn't change it.
+
+Everything before FOLW is confirmed working. Worth rechecking after bigger changes: project load time on the card, CPU with a full kit and dense patterns, and BeatStep Pro timing over a long song.
 
 ## Open issues and next steps
 
-- Nothing from the improvement review is left. If anything above misbehaves on the hardware, each item is its own commit.
+- Next work is in [docs/plan-drums-machine.md](docs/plan-drums-machine.md), in the order given there. The BeatStep Pro SysEx facts in it come from community reverse engineering, not Arturia: check them on the unit before writing settings to it.
 - The Octatrack menu names for program change send are from memory; check them on the unit.
 
 ## Build, run, test
@@ -40,7 +41,7 @@ ctest --test-dir build   # tests/core_tests.cpp
 - `docs/manual.html` is generated: edit `docs/manual-src/template.html` (or the diagrams in `build.py`), then `python3 docs/manual-src/build.py docs/manual-src docs/manual.html`. Screens come from `screens.cpp`, drawn by the firmware's own code: `docs/manual-src/render-screens.sh` rebuilds `screens.json`. Rerun it when the screen drawing or a shown parameter changes. When a control or parameter changes, update the manual too.
 
 - Firmware from before save version 2 rejects version 2 files. Going back to an older image starts that image from defaults, and its saved sets don't show.
-- Sets are recognised by their size: strip of 4, 5 or 6 bytes and 16 or 17 FX bytes. Append new bytes at the end of the strip or the FX block and add the old size to `decodeSet`/`decodeKit`. Never reuse a stored byte.
+- Sets are recognised by their size: strip of 4, 5 or 6 bytes and 16, 17, 19 or 20 FX bytes. Append new bytes at the end of the strip or the FX block and add the old size to `decodeSet`/`decodeKit`. Never reuse a stored byte.
 - CKernel lives on the stack. New large buffers go in static storage (`static` members, or file scope as in `fx.cpp` and `gPresets`).
 - MIDI waits behind a program change until `Console::servicePrograms` posts `ProgramDone`. Call `servicePrograms` on every main-loop pass.
 - The drive effect has a small DC offset by design and a DC blocker after it. For about a second after power-up the blocker settles in both channels. Tests that check for silence must run the synth for a couple of seconds first.

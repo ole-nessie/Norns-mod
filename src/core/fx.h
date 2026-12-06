@@ -8,7 +8,7 @@
 // Each machine feeds them from its MIX page. The lines live in static
 // storage; prepare() only clears them.
 
-constexpr int kFxParams = 19;
+constexpr int kFxParams = 20;
 constexpr int kFxPages = 5;
 constexpr int kMixSlots = 6;
 // Stored order of the channel strip: volume, delay, reverb, chorus, drive, pan.
@@ -16,8 +16,8 @@ constexpr int kMixPan = 5;
 constexpr uint8_t kPanCenter = 64;
 constexpr uint8_t kMixInit[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
 
-// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL / SYNC / DRUM PAD1.
-// The pages are delay (0-3 and 16), reverb (4-7), chorus (8-10), drive (11-14) and master (15, 17, 18).
+// Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL / SYNC / DRUM PAD1 / FOLW.
+// The pages are delay (0-3 and 16), reverb (4-7), chorus (8-10), drive (11-14) and master (15, 17, 18, 19).
 // SYNC is the delay page's fifth slot: OFF uses TIME in milliseconds, the
 // others are note lengths at the tempo of the incoming MIDI clock.
 // Master volume is 0.5 dB a step: 0 is off, kMasterUnity is 0 dB, 127 is +18 dB.
@@ -32,6 +32,12 @@ constexpr int kFxDrumIn = 17;
 constexpr int kFxDrumStart = 18;
 constexpr int kDrumFirstNote = 36;
 constexpr int kDrumPads = 16;
+// FOLW, the master page's fourth slot: whether a drum pad hit shows its channel.
+// OFF never, STOP only while the clock is stopped (so a running pattern does not
+// make the screen jump), ON always. A preference like the master volume: sets
+// leave it alone.
+constexpr int kFxDrumFollow = 19;
+enum DrumFollow : uint8_t { kFollowOff = 0, kFollowStopped = 1, kFollowAlways = 2 };
 // Highest value a parameter takes: 127, or fewer for the drum map's channel numbers.
 uint8_t fxMax(int index);
 // Slot of a parameter on a page, or -1 when it is not on that page.

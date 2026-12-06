@@ -382,6 +382,14 @@ void Synth::handle(const MidiMessage& msg) {
         ch = fx_[kFxDrumStart] + pad;
         if (ch >= kChannels) return;
         note = kDrumMapNote;
+        // FOLW: a hit shows the drum's channel, ready for the encoders. An
+        // open effect page stays put.
+        const uint8_t follow = fx_[kFxDrumFollow];
+        const bool playing = __atomic_load_n(&playing_, __ATOMIC_RELAXED);
+        if (msg.type() == 0x90 && msg.data2 > 0 && voices_[ch] && !__atomic_load_n(&editingFx_, __ATOMIC_RELAXED) &&
+            (follow == kFollowAlways || (follow == kFollowStopped && !playing))) {
+            focusChannel(ch);
+        }
     }
     Voice* voice = voices_[ch];
     if (!voice) return;

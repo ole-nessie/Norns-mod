@@ -265,6 +265,7 @@ void CKernel::Run() {
         const unsigned nowMs = static_cast<unsigned>(CTimer::GetClockTicks64() / (CLOCKHZ / 1000));
         forwardSync(nowMs);
         synth_.setTempoTenths(clockBridge_.tempoTenths(CTimer::GetClockTicks()));
+        synth_.setPlaying(clockBridge_.playing(nowMs));
         usb_.UpdatePlugAndPlay();
         attachUsbMidi();
         pollSerialMidi(nowMs);

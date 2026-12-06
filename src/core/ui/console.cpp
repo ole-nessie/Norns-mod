@@ -134,10 +134,10 @@ void Console::arm(uint32_t nowMs) {
 
 void Console::applySet(const SetData& set, bool focusFirst, bool withMaster) {
     for (int ch = 0; ch < kChannels; ++ch) applyKit(ch, set.channels[ch]);
-    // Master volume belongs to the room, not the set: loading a set leaves it alone.
+    // Master volume and FOLW belong to the player, not the set: loading a set leaves them alone.
     // The autosave (loadStartup) still restores it.
     for (int i = 0; i < kFxParams; ++i) {
-        if (i == kFxMaster && !withMaster) continue;
+        if ((i == kFxMaster || i == kFxDrumFollow) && !withMaster) continue;
         send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
     }
     if (focusFirst) send({SynthOp::FocusChannel, 0, 0, 0});

@@ -205,6 +205,7 @@ int main(int argc, char** argv) {
             else if (!keys.handle(key, synth)) gRunning = false;
         }
         synth.setTempoTenths(midi.tempoTenths());
+        synth.setPlaying(midi.playing(now));
         console.servicePrograms();
         console.tick(now, midi.playing(now));
         if (showPage && console.open()) {
