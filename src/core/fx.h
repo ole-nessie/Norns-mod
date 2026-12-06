@@ -10,7 +10,11 @@
 
 constexpr int kFxParams = 16;
 constexpr int kFxPages = 5;
-constexpr int kMixSlots = 5;
+constexpr int kMixSlots = 6;
+// Stored order of the channel strip: volume, delay, reverb, chorus, drive, pan.
+constexpr int kMixPan = 5;
+constexpr uint8_t kPanCenter = 64;
+constexpr uint8_t kMixInit[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
 
 // Stored order stays TIME FDBK DTNE DLEV / SIZE DECA RTNE RLEV / MODE DPTH CLEV / DRV SAG TONE LEV / VOL.
 // The pages are delay (0-3), reverb (4-7), chorus (8-10), drive (11-14) and master (15).
@@ -28,9 +32,14 @@ const char* fxPageName(int page);
 const char* formatFxValue(int index, uint8_t value, char* buf);
 
 const ParamInfo* mixParams();
-// Screen order is delay, reverb, chorus, drive, then volume on the first lower encoder.
+// Screen order is delay, reverb, chorus, drive, then volume and pan on the lower row.
 // Stored order is volume first, so a kit saved before the drive send still lines up.
 int mixStoreIndex(int slot);
+// "C" for the centre, "L12" or "R40" either side, or nullptr for a plain number.
+const char* formatMixValue(int storeIndex, uint8_t value, char* buf);
+// Constant power, normalised so the centre is 1.0 on both sides (the level
+// from before pan existed). Hard left is +3 dB on the left, nothing on the right.
+void panGains(uint8_t value, float* left, float* right);
 
 class MixFx {
 public:
@@ -39,7 +48,7 @@ public:
 
     // dry is the channel sum. The other four are post-fader sends.
     // left and right may alias none of the inputs.
-    void process(const float* dry, const float* delaySend, const float* reverbSend,
+    void process(const float* dryL, const float* dryR, const float* delaySend, const float* reverbSend,
                  const float* chorusSend, const float* driveSend, float* left, float* right,
                  int frames);
     // Lowest limiter gain during the last process() call. 1 means it did nothing.

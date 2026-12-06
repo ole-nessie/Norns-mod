@@ -40,12 +40,12 @@ const ParamInfo kFxMasterVol[1] = {
 // Just under full scale, so the codec never sees a clipped sample.
 constexpr float kLimitCeiling = 0.97f;
 
-// Screen order. Storage stays volume, delay, reverb, chorus, drive.
+// Screen order. Storage stays volume, delay, reverb, chorus, drive, pan.
 const ParamInfo kMix[kMixSlots] = {
-    {"DLY", 0}, {"REV", 0}, {"CHO", 0}, {"DRV", 0}, {"VOL", 127},
+    {"DLY", 0}, {"REV", 0}, {"CHO", 0}, {"DRV", 0}, {"VOL", 127}, {"PAN", kPanCenter},
 };
 
-const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0};
+const int kMixOrder[kMixSlots] = {1, 2, 3, 4, 0, kMixPan};
 
 const uint8_t kFxInit[kFxParams] = {96, 72, 100, 90, 80, 88, 64, 80, 0, 64, 100, 80, 70, 96, 88,
                                     kMasterUnity};
@@ -157,6 +157,28 @@ int mixStoreIndex(int slot) {
     return kMixOrder[slot];
 }
 
+const char* formatMixValue(int storeIndex, uint8_t value, char* buf) {
+    if (storeIndex != kMixPan) return nullptr;
+    if (value == kPanCenter) return "C";
+    int amount = static_cast<int>(value) - kPanCenter;
+    buf[0] = amount < 0 ? 'L' : 'R';
+    if (amount < 0) amount = -amount;
+    char* p = buf + 1;
+    if (amount >= 10) *p++ = static_cast<char>('0' + amount / 10);
+    *p++ = static_cast<char>('0' + amount % 10);
+    *p = '\0';
+    return buf;
+}
+
+void panGains(uint8_t value, float* left, float* right) {
+    float pos = (static_cast<int>(value) - kPanCenter) / 63.0f;
+    if (pos < -1.0f) pos = -1.0f;
+    if (pos > 1.0f) pos = 1.0f;
+    const float angle = (pos + 1.0f) * (kPi / 4.0f);
+    *left = 1.41421356f * cosf(angle);
+    *right = 1.41421356f * sinf(angle);
+}
+
 const char* formatFxValue(int index, uint8_t value, char* buf) {
     if (index == 0) {
         int ms = static_cast<int>(expMap(value, 0.02f, 1.0f) * 1000.0f + 0.5f);
@@ -264,7 +286,7 @@ void MixFx::setParam(int index, uint8_t value) {
     }
 }
 
-void MixFx::process(const float* dry, const float* delaySend, const float* reverbSend,
+void MixFx::process(const float* dryL, const float* dryR, const float* delaySend, const float* reverbSend,
                     const float* chorusSend, const float* driveSend, float* left, float* right,
                     int frames) {
     const float sr = sampleRate_;
@@ -356,8 +378,8 @@ void MixFx::process(const float* dry, const float* delaySend, const float* rever
 
         // Master volume glides so a knob turn does not click.
         master_ += (masterTarget_ - master_) * 0.002f;
-        float outL = (dry[i] + echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv) * master_;
-        float outR = (dry[i] + echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv) * master_;
+        float outL = (dryL[i] + echoed * delayLevel_ + revL * reverbLevel_ + choL * chorusLevel_ + drv) * master_;
+        float outR = (dryR[i] + echoed * delayLevel_ + revR * reverbLevel_ + choR * chorusLevel_ + drv) * master_;
 
         // Stereo-linked peak limiter: instant attack, 150 ms release.
         const float peakL = fabsf(outL);

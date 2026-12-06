@@ -55,13 +55,16 @@ bool PageState::operator==(const PageState& o) const {
            limitTenths == o.limitTenths;
 }
 
-void drawCells(Canvas& c, const PageState& s, const ParamInfo* params, int count, bool fx) {
+enum class Cells { Mix, Fx };
+
+void drawCells(Canvas& c, const PageState& s, const ParamInfo* params, int count, Cells kind) {
     for (int i = 0; i < count && i < kParamsPerPage; ++i) {
         if (!params[i].name) continue;
         char buf[6];
         char number[4];
         const char* text = nullptr;
-        if (fx) text = formatFxValue(fxParamIndex(s.page, i), s.values[i], buf);
+        if (kind == Cells::Fx) text = formatFxValue(fxParamIndex(s.page, i), s.values[i], buf);
+        else text = formatMixValue(mixStoreIndex(i), s.values[i], buf);
         if (!text) text = formatNumber(s.values[i], number);
         drawCell(c, i, params[i].name, text, s.values[i], i == s.lastTouched);
     }
@@ -116,7 +119,7 @@ void drawParamPage(Canvas& c, const PageState& s) {
         c.text(2 * Canvas::kCharAdvance, 0, ch, 15);
         const char* pageName = fxPageName(s.page);
         c.text(Canvas::kWidth - 10 - Canvas::textWidth(pageName), 0, pageName, 9);
-        drawCells(c, s, fxParams(s.page), fxSlots(s.page), true);
+        drawCells(c, s, fxParams(s.page), fxSlots(s.page), Cells::Fx);
         if (s.page == kFxMasterPage) drawMeters(c, s);
         return;
     }
@@ -134,7 +137,7 @@ void drawParamPage(Canvas& c, const PageState& s) {
     const char* pageName = s.strip ? "MIX" : s.voice->pageName(s.page);
     c.text(Canvas::kWidth - 10 - Canvas::textWidth(pageName), 0, pageName, 9);
     if (s.strip) {
-        drawCells(c, s, mixParams(), kMixSlots, false);
+        drawCells(c, s, mixParams(), kMixSlots, Cells::Mix);
         return;
     }
 

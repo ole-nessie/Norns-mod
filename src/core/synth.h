@@ -152,7 +152,8 @@ private:
     int loadPercent_ = 0;
     int limitTenths_ = 0;
     uint8_t lastNote_[kMaxVoices] = {};
-    float dry_[kBlock] = {};
+    float dryL_[kBlock] = {};
+    float dryR_[kBlock] = {};
     float sendD_[kBlock] = {};
     float sendR_[kBlock] = {};
     float sendC_[kBlock] = {};
@@ -163,6 +164,9 @@ private:
 
     MixFx fxUnit_;
     uint8_t mix_[kChannels][kMixSlots] = {};
+    // Pan gains as last rendered, so a change ramps across one block instead of clicking.
+    float panL_[kChannels] = {};
+    float panR_[kChannels] = {};
     uint8_t fx_[kFxParams] = {};
     uint8_t editingFx_ = 0;
     int fxPage_ = 0;

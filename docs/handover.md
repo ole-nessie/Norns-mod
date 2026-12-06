@@ -123,7 +123,7 @@ Voice parameters start at CC 16 (`kFirstParamCc` in `src/core/synth.h`):
 | 2 | 24–31 |
 | 3 | 32–39 |
 
-The index is `CC - 16`. A CC outside that machine's parameter count is ignored. CC 16 on channel 16 is a different thing: encoder 16, master volume. The channel strip (delay, reverb, chorus, drive, volume) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
+The index is `CC - 16`. A CC outside that machine's parameter count is ignored. CC 16 on channel 16 is a different thing: encoder 16, master volume. The channel strip (delay, reverb, chorus, drive, volume, pan) and the master effects have no CC number. They move from the BeatStep Pro MIX page, the effect pads, or the norns encoders.
 
 Program change and pitch bend are ignored. The Octatrack's bank select must stay off: bank LSB is CC 32, which is the SID filter base.
 
@@ -169,6 +169,12 @@ The BeatStep Pro drum sequencer is one channel and one note per pad. Note 60 is 
 The first device to send one of those becomes the master. Another device is ignored until the master has been silent for 500 ms, so a BeatStep Pro that echoes clock cannot take over while the Octatrack is playing. On the Pi the USB handler only enqueues the bytes; the main loop calls `SendPlainMIDI` on cable 0 of every other USB device. DIN input is forwarded the same way. On the desktop, RtMidi outputs that match the open inputs get the same bytes, plus a virtual port named `drumbox`.
 
 Set the Octatrack clock send and transport send on, and set the BeatStep Pro sync source to USB. Press play on the Octatrack. The BeatStep Pro sequencers keep running in Control Mode.
+
+### Pan
+
+Each channel strip has PAN, the sixth slot of the MIX page (BeatStep Pro encoder 10, the second bottom encoder). It shows C in the centre, then L1-L64 or R1-R63. The law is constant power, scaled so the centre is unity on both sides, which is the level from before pan existed; hard left or right is +3 dB on that side. A pan change ramps over one audio block (up to 5 ms) so it does not click. Pan moves the dry signal only. The delay, reverb, chorus and drive sends stay mono into their effects.
+
+Pan is stored with the channel, in kits and sets, as stored byte 5 (`kMixPan`).
 
 ### Output level and master volume
 
@@ -218,7 +224,7 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
-The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four mix bytes still load. Missing trailing parameters take the machine defaults.
+The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four or five mix bytes (before drive, before pan) still load; the missing strip bytes take their defaults, so pan comes up centred. Missing trailing parameters take the machine defaults.
 
 Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
 

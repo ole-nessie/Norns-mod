@@ -8,8 +8,8 @@
 Synth::Synth(float sampleRate) : sampleRate_(sampleRate) {
     fxUnit_.prepare(sampleRate_);
     for (int ch = 0; ch < kChannels; ++ch) {
-        mix_[ch][0] = 127;
-        for (int s = 1; s < kMixSlots; ++s) mix_[ch][s] = 0;
+        for (int s = 0; s < kMixSlots; ++s) mix_[ch][s] = kMixInit[s];
+        panGains(kPanCenter, &panL_[ch], &panR_[ch]);
     }
     for (int i = 0; i < kFxParams; ++i) {
         fx_[i] = fxDefault(i);
@@ -382,7 +382,8 @@ void Synth::process(float* out, int frames, int channels) {
     int done = 0;
     while (done < frames) {
         const int n = frames - done < kBlock ? frames - done : kBlock;
-        memset(dry_, 0, sizeof(float) * n);
+        memset(dryL_, 0, sizeof(float) * n);
+        memset(dryR_, 0, sizeof(float) * n);
         memset(sendD_, 0, sizeof(float) * n);
         memset(sendR_, 0, sizeof(float) * n);
         memset(sendC_, 0, sizeof(float) * n);
@@ -398,16 +399,28 @@ void Synth::process(float* out, int frames, int channels) {
             const float rev = gain * (__atomic_load_n(&mix_[ch][2], __ATOMIC_RELAXED) / 127.0f);
             const float cho = gain * (__atomic_load_n(&mix_[ch][3], __ATOMIC_RELAXED) / 127.0f);
             const float drv = gain * (__atomic_load_n(&mix_[ch][4], __ATOMIC_RELAXED) / 127.0f);
+            float toL = 0.0f;
+            float toR = 0.0f;
+            panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
+            float panL = panL_[ch];
+            float panR = panR_[ch];
+            const float stepL = (toL - panL) / n;
+            const float stepR = (toR - panR) / n;
+            panL_[ch] = toL;
+            panR_[ch] = toR;
             for (int i = 0; i < n; ++i) {
                 const float s = tmp_[i];
-                dry_[i] += s * gain;
+                panL += stepL;
+                panR += stepR;
+                dryL_[i] += s * gain * panL;
+                dryR_[i] += s * gain * panR;
                 sendD_[i] += s * dly;
                 sendR_[i] += s * rev;
                 sendC_[i] += s * cho;
                 sendX_[i] += s * drv;
             }
         }
-        fxUnit_.process(dry_, sendD_, sendR_, sendC_, sendX_, left_, right_, n);
+        fxUnit_.process(dryL_, dryR_, sendD_, sendR_, sendC_, sendX_, left_, right_, n);
         {
             // Peak hold, falling 20 dB a second.
             const float floor = fxUnit_.limitFloor();

@@ -238,6 +238,64 @@ void testAutosave() {
     expect(disk.writes == 3, "safety net writes during a long song");
 }
 
+void testPan() {
+    char buf[8];
+    expect(!strcmp(formatMixValue(kMixPan, kPanCenter, buf), "C"), "pan: centre shows C");
+    expect(!strcmp(formatMixValue(kMixPan, 0, buf), "L64"), "pan: hard left shows L64");
+    expect(!strcmp(formatMixValue(kMixPan, 127, buf), "R63"), "pan: hard right shows R63");
+    expect(!strcmp(formatMixValue(kMixPan, 70, buf), "R6"), "pan: R6");
+    expect(formatMixValue(0, 100, buf) == nullptr, "pan: volume stays a number");
+
+    float l = 0.0f, r = 0.0f;
+    panGains(kPanCenter, &l, &r);
+    expect(fabsf(l - 1.0f) < 1e-4f && fabsf(r - 1.0f) < 1e-4f, "pan: centre is unity on both sides");
+    panGains(0, &l, &r);
+    expect(fabsf(l - 1.41421f) < 1e-3f && fabsf(r) < 1e-4f, "pan: hard left");
+    panGains(127, &l, &r);
+    expect(fabsf(l) < 1e-4f && fabsf(r - 1.41421f) < 1e-3f, "pan: hard right");
+    panGains(96, &l, &r);
+    expect(fabsf(l * l + r * r - 2.0f) < 1e-3f, "pan: constant power");
+
+    // BeatStep Pro: MIX page, encoder 10 is slot 6, pan.
+    static Rig r1;
+    r1.send(0x90 | kCtl, 53, 100);  // SID
+    r1.send(0x90 | kCtl, 47, 100);  // MIX
+    r1.send(0xB0 | kCtl, 10, 64 - 10);
+    expect(r1.synth.mixValue(1, kMixPan) == kPanCenter - 10, "encoder 10 turns pan on the MIX page");
+
+    // Hard left: the right output is silent once the ramp has passed.
+    static Rig r2;
+    static float out[2 * 4800];
+    r2.synth.perform({SynthOp::SetMix, 1, kMixPan, 0});
+    // Two seconds first: the drive's DC blocker settles from power-up in both channels.
+    for (int i = 0; i < 20; ++i) r2.synth.process(out, 4800, 2);
+    r2.queue.push({0x91, 48, 127});
+    r2.synth.process(out, 4800, 2);
+    float left = 0.0f, right = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        left = fmaxf(left, fabsf(out[2 * i]));
+        right = fmaxf(right, fabsf(out[2 * i + 1]));
+    }
+    expect(left > 0.05f && right < 1e-6f, "hard left pan leaves the right side silent");
+
+    // Kits from before pan, and factory kits, come up centred.
+    KitData kit;
+    expect(factoryKit(1, kit) && kit.mix[kMixPan] == kPanCenter, "factory kit pan is centred");
+    uint8_t buf2[kPresetBytes];
+    memcpy(kit.machine, "SID", 4);
+    kit.count = 1;
+    int n = encodeKit(kit, 1, buf2, kPresetBytes);
+    // Cut the pan byte off the payload: the layout written before pan existed.
+    const int payload = buf2[12] | (buf2[13] << 8);
+    buf2[12] = static_cast<uint8_t>(payload - 1);
+    n -= 1;
+    const uint32_t crc = crcOf(buf2, n - 4);
+    for (int i = 0; i < 4; ++i) buf2[n - 4 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    kit.mix[kMixPan] = 3;
+    uint32_t seq = 0;
+    expect(decodeKit(buf2, n, kit, seq) && kit.mix[kMixPan] == kPanCenter, "kit from before pan loads centred");
+}
+
 void testMachineList() {
     expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
     bool unique = true;
@@ -256,6 +314,7 @@ int main() {
     testPresets();
     testClock();
     testAutosave();
+    testPan();
     testMachineList();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

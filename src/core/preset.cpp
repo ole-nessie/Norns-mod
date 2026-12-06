@@ -14,6 +14,7 @@ constexpr int kKitVoiceBytes = 8 + 12 + 1 + kMaxParams;
 constexpr int kMixBytes = kMixSlots;
 constexpr int kKitBytes = kKitVoiceBytes + kMixBytes;
 constexpr int kKitBytesV4 = kKitVoiceBytes + 4;
+constexpr int kKitBytesV5 = kKitVoiceBytes + 5;  // before pan
 
 uint32_t crc32(const uint8_t* data, int len) {
     uint32_t crc = 0xFFFFFFFFu;
@@ -61,7 +62,8 @@ void readKit(const uint8_t* p, KitData& kit, int mixBytes) {
     kit.count = p[20];
     if (kit.count > kMaxParams) kit.count = kMaxParams;
     memcpy(kit.values, p + 21, kMaxParams);
-    kit.mix[0] = 127;
+    // Older files stop before the later strip bytes; those keep their defaults.
+    memcpy(kit.mix, kMixInit, kMixSlots);
     if (mixBytes > kMixSlots) mixBytes = kMixSlots;
     if (mixBytes > 0) memcpy(kit.mix, p + kKitVoiceBytes, mixBytes);
 }
@@ -133,6 +135,11 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
         kitBytes = kKitBytesV4;
         mixBytes = 4;
         withFx = true;
+    } else if (n == 12 + kChannels * kKitBytesV5 + kFxParams) {
+        channels = kChannels;
+        kitBytes = kKitBytesV5;
+        mixBytes = 5;
+        withFx = true;
     } else if (n == 12 + kChannels * kKitBytes + kFxParams) {
         channels = kChannels;
         kitBytes = kKitBytes;
@@ -141,7 +148,7 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     }
     if (channels == 0) return false;
     memset(&set, 0, sizeof set);
-    for (int i = 0; i < kChannels; ++i) set.channels[i].mix[0] = 127;
+    for (int i = 0; i < kChannels; ++i) memcpy(set.channels[i].mix, kMixInit, kMixSlots);
     for (int i = 0; i < kFxParams; ++i) set.fx[i] = fxDefault(i);
     memcpy(set.name, payload, 12);
     for (int i = 0; i < channels; ++i) readKit(payload + 12 + i * kitBytes, set.channels[i], mixBytes);
@@ -158,6 +165,7 @@ bool decodeKit(const uint8_t* src, int len, KitData& kit, uint32_t& sequence) {
     int mixBytes = -1;
     if (n == kKitVoiceBytes) mixBytes = 0;
     else if (n == kKitBytesV4) mixBytes = 4;
+    else if (n == kKitBytesV5) mixBytes = 5;
     else if (n == kKitBytes) mixBytes = kMixBytes;
     if (mixBytes < 0) return false;
     readKit(payload, kit, mixBytes);
@@ -243,7 +251,7 @@ bool factoryKit(int slot, KitData& kit) {
         return false;
     }
     memset(&kit, 0, sizeof kit);
-    kit.mix[0] = 127;
+    memcpy(kit.mix, kMixInit, kMixSlots);
     for (int i = 0; machine[i] && i < 7; ++i) kit.machine[i] = machine[i];
     for (int i = 0; drum->name[i] && i < 11; ++i) kit.name[i] = drum->name[i];
     kit.count = 8;

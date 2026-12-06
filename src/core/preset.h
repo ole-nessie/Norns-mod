@@ -15,8 +15,8 @@ struct KitData {
     char name[12] = {};
     uint8_t count = 0;
     uint8_t values[kMaxParams] = {};
-    // Stored order: mix volume, delay, reverb, chorus, drive. The screen shows the sends first.
-    uint8_t mix[kMixSlots] = {127, 0, 0, 0, 0};
+    // Stored order: mix volume, delay, reverb, chorus, drive, pan. The screen shows the sends first.
+    uint8_t mix[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
 };
 
 struct SetData {

@@ -92,7 +92,8 @@ DLEV), reverb (SIZE, DECA, RTNE, RLEV), chorus (MODE, DPTH, CLEV) and drive
 master volume from any page and shows the master page while you turn it. The same encoders edit the page. A bottom-row page pad
 or a number button leaves the effect and shows the machine again. Bottom-row
 pad 4 is MIX on every machine. Its top encoders are the delay, reverb, chorus
-and drive sends, and the first bottom encoder is the channel volume. Pads 1-3
+and drive sends. The first bottom encoder is the channel volume and the
+second is pan (C in the centre, L or R either side). Pads 1-3
 are that machine's sound pages, and a pad past the last sound page does
 nothing. The FX menu item
 still opens the delay page.
