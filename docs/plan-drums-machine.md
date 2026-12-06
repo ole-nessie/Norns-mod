@@ -10,9 +10,10 @@ Status: proposal, nothing built yet (2026-12-06). Order of work at the end.
 
 ### What a pad is
 
-- Each of the 16 pads holds one drum: an engine (808, EFM drum or METAL; nothing else) and that engine's parameters, plus pad LEV, PAN, TUNE and a CHOKE group (0 off, 1-3; the closed hat chokes the open hat).
+- Each of the 16 pads holds one drum: an engine (808, EFM drum or METAL; nothing else) and that engine's parameters, plus its own pad page: LEV, PAN, TUNE, CHOKE (0 off, 1-3; the closed hat chokes the open hat) and its own DLY, REV, CHO and DRV sends. Eight cells, one full page.
 - Pads are monophonic: a new hit restarts the pad.
-- All of a DRUMS channel's pads feed one channel strip (VOL, PAN, sends), so the kit's delay/reverb sends are shared. Per-pad sends would make the screen and the file larger for little gain; can come later.
+- **Sends are per pad** (decided 2026-12-06): delay on the clap only, reverb on the snare only. Each pad adds its dry signal and its four sends into the channel's buses, which costs a few multiply-adds per pad and sample, nothing next to the drum engines.
+- The channel strip of a DRUMS channel keeps VOL and PAN for the whole kit (encoders 7 and 8 from section 4 turn them on any page; pressing bottom pad 4 a second time flips from the pad page to the kit's MIX page, which shows only VOL and PAN). Kit VOL scales the pads' sends too, so turning the kit down turns its effects down with it.
 
 ### Voices and CPU
 
@@ -22,14 +23,14 @@ Status: proposal, nothing built yet (2026-12-06). Order of work at the end.
 
 ### On the norns screen and the BeatStep Pro
 
-- The channel shows the **selected pad's** pages: its engine's pages 1-3 as now, and page 4 is the pad's LEV, PAN, TUNE, CHOKE. The header says `CH3 DRUMS P4 SD`.
+- The channel shows the **selected pad's** pages: its engine's pages 1-3 as now, and page 4 (bottom pad 4, where MIX is on other machines) is the pad page: LEV PAN TUNE CHOKE on top, DLY REV CHO DRV below. The header says `CH10 DRUMS P2 SD`.
 - Selecting a pad: hit it (the FOLW rule from the drum map applies here too: STOP by default), or encoder 6, which walks the pads on a DRUMS channel instead of kits.
 - Encoder 5 on a DRUMS channel changes the **selected pad's engine** (808, EFM, METAL). Choosing the machine for the whole channel stays in the MACHINE menu.
 - A kit loaded onto one pad: KIT LOAD on a DRUMS channel puts an 808/EFM/METAL kit on the selected pad. So all the factory drum kits are reachable without any new factory data.
 
 ### Saving
 
-- A DRUMS kit is about 16 × (engine code + 24 params + 4 pad bytes) ≈ 600 bytes, over the 2-3 hundred bytes of a kit slot today. Sets would hold up to 2 of them.
+- A DRUMS kit is about 16 × (engine code + 24 params + 8 pad bytes) ≈ 700 bytes, over the 2-3 hundred bytes of a kit slot today. Sets would hold up to 2 of them.
 - **New set format version 3:** each channel block becomes a u16 length plus its bytes (like the project file already does), so a channel can hold a normal kit or a DRUMS kit. Version 2 sets keep loading through the existing decoder. `kPresetBytes` rises from 1 KB to 4 KB; the project size limit rises with it (16 sets × 4 KB worst case, but real sets stay small because the size is per channel).
 - Kit slots store DRUMS kits too (KIT SAVE on a DRUMS channel). The factory kits stay single drums.
 
@@ -39,7 +40,7 @@ DEMO v2: SID on 1, 303 on 2, a DRUMS 808 kit on 10 (the BeatStep Pro's drum chan
 
 ### Steps
 
-1. `DrumKitVoice` with pads, choke, per-pad LEV/PAN/TUNE; engines from a static pool; tests for routing, choke and the idle cost.
+1. `DrumKitVoice` with pads, choke, per-pad LEV/PAN/TUNE and sends; engines from a static pool; the mixer takes per-pad sends from a DRUMS channel; tests for routing, choke, sends and the idle cost.
 2. Screen and controls: selected pad, pad pages, encoder 5/6 meaning on DRUMS, FOLW.
 3. Set format version 3 with length-prefixed channels; KIT SAVE/LOAD on DRUMS; tests that version 2 files still load.
 4. DEMO v2, manual, handover.
