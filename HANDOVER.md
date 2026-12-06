@@ -4,7 +4,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 ## Current state
 
-- Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
+- `main` and `bsp-and-storage` hold the same code (merged 2026-12-06). Build from `main`.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
 - Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
