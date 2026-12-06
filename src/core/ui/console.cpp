@@ -10,8 +10,10 @@
 
 namespace {
 
-constexpr int kMenuCount = 6;
-const char* const kMenu[kMenuCount] = {"SET SAVE", "SET LOAD", "KIT SAVE", "KIT LOAD", "MACHINE", "FX"};
+constexpr int kMenuCount = 8;
+const char* const kMenu[kMenuCount] = {"SET SAVE", "SET LOAD", "KIT SAVE",  "KIT LOAD",
+                                       "MACHINE",  "FX",       "PROJ SAVE", "PROJ LOAD"};
+constexpr int kMenuRows = 6;  // the rest scrolls
 constexpr uint32_t kQuietMs = 3000;
 constexpr uint32_t kForceMs = 30000;
 // While the transport runs, a save waits for stop, or this long as a safety net.
@@ -49,6 +51,11 @@ void fileName(char* out, const char* prefix, int slot) {
     for (int i = 0; ext[i]; ++i) out[n++] = ext[i];
     out[n] = '\0';
 }
+
+// A project is about 19 KB, and ProjectData about 17 KB: both live here, not
+// on the kernel stack. Only the main loop touches them.
+ProjectData gProject;
+uint8_t gProjectFile[kProjectBytes];
 
 }  // namespace
 
@@ -125,12 +132,12 @@ void Console::arm(uint32_t nowMs) {
     pending_ = false;
 }
 
-void Console::applySet(const SetData& set, bool focusFirst) {
+void Console::applySet(const SetData& set, bool focusFirst, bool withMaster) {
     for (int ch = 0; ch < kChannels; ++ch) applyKit(ch, set.channels[ch]);
-    // Master volume and the drum map belong to the room, not the set: loading a set leaves them alone.
+    // Master volume belongs to the room, not the set: loading a set leaves it alone.
     // The autosave (loadStartup) still restores it.
     for (int i = 0; i < kFxParams; ++i) {
-        if (fxIsSetup(i)) continue;
+        if (i == kFxMaster && !withMaster) continue;
         send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
     }
     if (focusFirst) send({SynthOp::FocusChannel, 0, 0, 0});
@@ -168,6 +175,74 @@ bool Console::readSet(int slot, SetData& set) {
     int len = 0;
     uint32_t seq = 0;
     return storage_->read(name, buf, kPresetBytes, &len) && decodeSet(buf, len, set, seq);
+}
+
+bool Console::recallSet(int slot, SetData& set) { return readSet(slot, set) || factorySet(slot, set); }
+
+void Console::clearSet(int slot) {
+    if (!storage_ || slot < 1 || slot > kSetSlots) return;
+    char name[20];
+    fileName(name, "set", slot);
+    storage_->write(name, gProjectFile, 0);
+    if (cache_) cache_->setOk[slot - 1] = false;
+}
+
+void Console::clearKit(int slot) {
+    if (!storage_ || slot < 1 || slot > kKitSlots) return;
+    char name[20];
+    fileName(name, "kit", slot);
+    storage_->write(name, gProjectFile, 0);
+    if (cache_) cache_->kitOk[slot - 1] = false;
+}
+
+bool Console::saveProject(int slot) {
+    ProjectData& p = gProject;
+    captureSet(p.state);
+    copyEditedName(p.name, sizeof p.name);
+    memcpy(p.state.name, p.name, sizeof p.name);
+    for (int i = 0; i < kSetSlots; ++i) p.setOk[i] = readSet(i + 1, p.sets[i]);
+    for (int i = 0; i < kKitSlots; ++i) p.kitOk[i] = readKit(i + 1, p.kits[i]);
+    const int n = encodeProject(p, 1, gProjectFile, kProjectBytes);
+    char name[20];
+    fileName(name, "proj", slot);
+    return n > 0 && storage_->write(name, gProjectFile, n);
+}
+
+bool Console::loadProject(int slot) {
+    char name[20];
+    fileName(name, "proj", slot);
+    int len = 0;
+    uint32_t seq = 0;
+    ProjectData& p = gProject;
+    if (!storage_->read(name, gProjectFile, kProjectBytes, &len) || !decodeProject(gProjectFile, len, p, seq)) {
+        return false;
+    }
+    // Sets and kits go onto the card, replacing what is there. A slot whose
+    // contents already match is not rewritten.
+    const bool cached = cache_ && cache_->loaded;
+    for (int i = 0; i < kSetSlots; ++i) {
+        if (cached && cache_->setOk[i] == p.setOk[i] &&
+            (!p.setOk[i] || memcmp(&cache_->sets[i], &p.sets[i], sizeof(SetData)) == 0)) {
+            continue;
+        }
+        if (p.setOk[i]) writeSet(i + 1, p.sets[i], 1);
+        else clearSet(i + 1);
+    }
+    for (int i = 0; i < kKitSlots; ++i) {
+        if (cached && cache_->kitOk[i] == p.kitOk[i] &&
+            (!p.kitOk[i] || memcmp(&cache_->kits[i], &p.kits[i], sizeof(KitData)) == 0)) {
+            continue;
+        }
+        if (p.kitOk[i]) writeKit(i + 1, p.kits[i], 1);
+        else clearKit(i + 1);
+    }
+    applySet(p.state, true, true);
+    for (int ch = 0; ch < kChannels; ++ch) {
+        synth_.setKitLabel(ch, "");
+        kitSlot_[ch] = 0;
+        kitKind_[ch] = machineKind(p.state.channels[ch].machine);
+    }
+    return true;
 }
 
 bool Console::readKit(int slot, KitData& kit) {
@@ -264,7 +339,15 @@ void Console::refreshPreview() {
     preview_[0] = '\0';
     if (mode_ == Mode::SetLoad) {
         SetData set;
-        copyText(preview_, sizeof preview_, readSet(slot_, set) ? set.name : "EMPTY");
+        copyText(preview_, sizeof preview_, recallSet(slot_, set) ? set.name : "EMPTY");
+    } else if (mode_ == Mode::ProjLoad) {
+        char name[20];
+        fileName(name, "proj", slot_);
+        int len = 0;
+        char found[13] = {};
+        const bool ok = storage_ && storage_->read(name, gProjectFile, kProjectBytes, &len) &&
+                        projectName(gProjectFile, len, found);
+        copyText(preview_, sizeof preview_, ok ? (found[0] ? found : "PROJECT") : "EMPTY");
     } else if (mode_ == Mode::KitLoad) {
         KitData kit;
         if (kitVisible(synth_.focusedChannel(), slot_, &kit)) {
@@ -287,14 +370,14 @@ void Console::loadSlotName() {
     } else if (mode_ == Mode::KitSave) {
         KitData kit;
         if (readKit(slot_, kit) && kit.name[0] && kit.name[0] != ' ') found = kit.name;
-    } else {
+    } else if (mode_ != Mode::ProjSave) {
         return;
     }
     char fallback[9];
     if (!found) {
         char digits[3];
         twoDigits(slot_, digits);
-        const char* prefix = mode_ == Mode::KitSave ? "KIT " : "SET ";
+        const char* prefix = mode_ == Mode::KitSave ? "KIT " : mode_ == Mode::ProjSave ? "PROJ " : "SET ";
         int n = 0;
         for (; prefix[n]; ++n) fallback[n] = prefix[n];
         fallback[n++] = digits[0];
@@ -364,7 +447,9 @@ void Console::confirm(uint32_t nowMs) {
         notify("LOADED KIT", nowMs);
         return;
     }
-    if (!storage_ || !storage_->ready()) {
+    SetData builtIn;
+    const bool demo = mode_ == Mode::SetLoad && factorySet(slot_, builtIn);
+    if ((!storage_ || !storage_->ready()) && !demo) {
         notify("NO SD", nowMs);
         return;
     }
@@ -392,12 +477,27 @@ void Console::confirm(uint32_t nowMs) {
             notify(saved, nowMs);
             return;
         }
-        if (!readSet(slot_, set)) {
+        if (!recallSet(slot_, set)) {
             notify("EMPTY", nowMs);
             return;
         }
         applySet(set);
         notify("LOADED SET", nowMs);
+        return;
+    }
+    if (mode_ == Mode::ProjSave) {
+        if (!saveProject(slot_)) {
+            notify("FAILED", nowMs);
+            return;
+        }
+        char saved[] = "SAVED PROJ 00";
+        saved[11] = digits[0];
+        saved[12] = digits[1];
+        notify(saved, nowMs);
+        return;
+    }
+    if (mode_ == Mode::ProjLoad) {
+        notify(loadProject(slot_) ? "LOADED PROJ" : "EMPTY", nowMs);
         return;
     }
     if (mode_ == Mode::KitSave) {
@@ -464,6 +564,8 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
             else if (menuIndex_ == 1) enterSlot(Mode::SetLoad);
             else if (menuIndex_ == 2) enterSlot(Mode::KitSave);
             else if (menuIndex_ == 3) enterSlot(Mode::KitLoad);
+            else if (menuIndex_ == 6) enterSlot(Mode::ProjSave);
+            else if (menuIndex_ == 7) enterSlot(Mode::ProjLoad);
             else if (menuIndex_ == 5) {
                 send({SynthOp::FocusFx, 1, 0, 0});
                 mode_ = Mode::Play;
@@ -487,8 +589,10 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
         return;
     }
 
-    const bool naming = mode_ == Mode::SetSave || mode_ == Mode::KitSave;
-    const int limit = (mode_ == Mode::KitSave || mode_ == Mode::KitLoad) ? kKitSlots : kSetSlots;
+    const bool naming = mode_ == Mode::SetSave || mode_ == Mode::KitSave || mode_ == Mode::ProjSave;
+    int limit = kSetSlots;
+    if (mode_ == Mode::KitSave || mode_ == Mode::KitLoad) limit = kKitSlots;
+    if (mode_ == Mode::ProjSave || mode_ == Mode::ProjLoad) limit = kProjectSlots;
     if (encoder && event.index == 0 && mode_ != Mode::Machine) {
         if (mode_ == Mode::KitLoad) {
             const int steps = event.delta > 0 ? event.delta : -event.delta;
@@ -570,7 +674,7 @@ void Console::servicePrograms() {
         served = true;
         SetData set;
         // Mid-song: keep the channel on screen where it is.
-        if (readSet(setSlot, set)) applySet(set, false);
+        if (recallSet(setSlot, set)) applySet(set, false);
     }
     for (int ch = 0; ch < kChannels; ++ch) {
         const int slot = synth_.takeKitRequest(ch);
@@ -632,8 +736,10 @@ void Console::draw(Canvas& canvas) {
     if (mode_ == Mode::Menu) {
         canvas.text(0, 0, "MENU", 15);
         canvas.fillRect(0, 9, Canvas::kWidth, 1, 3);
-        for (int i = 0; i < kMenuCount; ++i) {
-            const int y = 11 + i * 8;
+        int first = menuIndex_ - (kMenuRows - 1);
+        if (first < 0) first = 0;
+        for (int i = first; i < kMenuCount && i < first + kMenuRows; ++i) {
+            const int y = 11 + (i - first) * 8;
             if (i == menuIndex_) canvas.fillRect(0, y - 1, Canvas::kWidth, 8, 15);
             canvas.text(2, y, kMenu[i], i == menuIndex_ ? 0 : 12);
         }
@@ -645,6 +751,8 @@ void Console::draw(Canvas& canvas) {
     else if (mode_ == Mode::SetLoad) title = "SET LOAD";
     else if (mode_ == Mode::KitSave) title = "KIT SAVE";
     else if (mode_ == Mode::KitLoad) title = "KIT LOAD";
+    else if (mode_ == Mode::ProjSave) title = "PROJ SAVE";
+    else if (mode_ == Mode::ProjLoad) title = "PROJ LOAD";
     canvas.text(0, 0, title, 15);
     canvas.fillRect(0, 9, Canvas::kWidth, 1, 3);
 
@@ -675,7 +783,7 @@ void Console::draw(Canvas& canvas) {
     slotText[6] = digits[1];
     slotText[7] = '\0';
     canvas.text(0, 16, slotText, 15);
-    const bool naming = mode_ == Mode::SetSave || mode_ == Mode::KitSave;
+    const bool naming = mode_ == Mode::SetSave || mode_ == Mode::KitSave || mode_ == Mode::ProjSave;
     if (naming) {
         for (int i = 0; i < kNameLen; ++i) {
             const int x = i * Canvas::kCharAdvance;

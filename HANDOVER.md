@@ -6,22 +6,26 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too, except the drum map, which is new.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too, except the drum map, demo set and projects, which are new.
 
 ## Last session (2026-12-06)
 
-- **Drum map** (latest commit): the BeatStep Pro drum sequencer plays a whole kit. On the MASTER page, DRUM is the drum sequencer's channel (OFF by default) and PAD1 the channel pad 1 plays; notes 36-51 on DRUM play channels PAD1, PAD1+1, ... at note 60. Kept like master volume: autosaved, skipped by set loads. Also fixed in passing: on effect pages K2/K3 could not land on the delay's SYNC cell, and the norns E3 edited the wrong cell there (`fxSlotOf`, `Synth::focusedSlot`).
-- **User manual** (`docs/manual.html`, published as a private artifact): BeatStep Pro and drum-pad drawings, norns panel, real screen images, all machines, mix, sets, BeatStep Pro drums, Octatrack, MIDI reference. Sources in `docs/manual-src/`.
-- Earlier the same day, all tested on the hardware: CHORD level, set loads no longer drop commands (queue 1024), delay SYNC to the clock, program change for sets and kits, kernel stack (static pool and queues), timed MIDI, pan, autosave held while playing, CPU and limiter meters, `tests/core_tests.cpp`. On 2026-12-05: master volume and limiter.
+- **Projects** (latest commit): PROJ SAVE / PROJ LOAD at the end of the menu (it scrolls now). One file, `proj_NN.bin` (8 slots), holds the current sound with master volume and drum map, all 16 sets and all 64 kits. Loading replaces the card's sets and kits with the project's.
+- **DEMO set** in set slot 16, built in like the factory kits: SID lead on 1, 303 on 2, 808 drums on 3-15, drum map channel 10 onto 3. Works with a BeatStep Pro at its factory channels (1, 2, drums 10).
+- **Sets now carry the drum map** (changed from the previous commit, where set loads skipped it): a song's drum layout belongs to the song. Master volume still stays out of sets.
+- **Drum map** (`c72f9e9`): DRUM and PAD1 on the MASTER page spread the BeatStep Pro drum pads (notes 36-51) over channels. Also fixed K2/K3 and E3 on effect pages.
+- **User manual** (`docs/manual.html`, published as a private artifact). Sources and scripts in `docs/manual-src/`.
+- Earlier the same day, all tested on the hardware: CHORD level, set-load queue fix, delay SYNC, program change, kernel stack, timed MIDI, pan, autosave hold, meters, tests. On 2026-12-05: master volume and limiter.
 
 ## Test on the norns
 
-Drum map (not yet on the hardware):
+Drum map, demo set and projects are not yet tested on the hardware:
 
-1. In MIDI Control Center put the drum sequencer on channel 11 (pads 36-51), sequencers 1 and 2 on 9 and 10.
-2. MASTER page: DRUM CH11, PAD1 CH1. Each drum pad should play its own channel; channel 12 and up on pads 12-15.
-3. PAD1 CH5: pad 1 plays channel 5. Load a set: DRUM and PAD1 stay. Power-cycle: they come back.
-4. On the delay page, K3 now walks TIME FDBK DTNE DLEV SYNC and wraps to TIME; E3 turns the highlighted cell.
+1. SET LOAD slot 16 (or program change 15 on channel 16): channels 1-3 show SID, 303, 808 BD; MASTER page shows DRUM CH10, PAD1 CH3.
+2. BeatStep Pro at factory channels: sequencer 1 plays the SID, sequencer 2 the 303, drum pads 1-13 the 808s.
+3. Change DRUM/PAD1, save a set, load another set and back: the map follows the set.
+4. PROJ SAVE slot 1, change things (sound, master volume, save over a set), PROJ LOAD slot 1: all back, including the master volume. Note how long the load takes on the card.
+5. Effect pages: K3 walks the delay's five cells including SYNC; E3 turns the highlighted cell.
 
 Earlier list, all confirmed working:
 

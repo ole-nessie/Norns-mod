@@ -40,3 +40,30 @@ bool decodeKit(const uint8_t* src, int len, KitData& kit, uint32_t& sequence);
 // Built-in METAL drums for kit slots 1-16, 808 drums for 17-28, and EFM drums
 // for 29-40. A saved kit in that slot wins.
 bool factoryKit(int slot, KitData& kit);
+
+// Built-in DEMO set in set slot 16: SID on channel 1, 303 on channel 2 and
+// 808 drums on 3-15, with the drum map taking the BeatStep Pro's default drum
+// channel 10 onto channel 3. A saved set in that slot wins.
+constexpr int kDemoSetSlot = 16;
+bool factorySet(int slot, SetData& set);
+
+// A project is everything in one file: the current sound with its master
+// volume and drum map, every saved set and every saved kit. The file holds
+// each of them as its own set or kit file image, so it reads back with the
+// same decoders. About 19 KB; ProjectData is about 17 KB, so keep both static.
+constexpr int kProjectSlots = 8;
+constexpr int kProjectBytes = 24 * 1024;
+
+struct ProjectData {
+    char name[12] = {};
+    SetData state;
+    SetData sets[kSetSlots];
+    bool setOk[kSetSlots] = {};
+    KitData kits[kKitSlots];
+    bool kitOk[kKitSlots] = {};
+};
+
+int encodeProject(const ProjectData& project, uint32_t sequence, uint8_t* dst, int cap);
+bool decodeProject(const uint8_t* src, int len, ProjectData& project, uint32_t& sequence);
+// The name alone, after the same checks, for the load screen.
+bool projectName(const uint8_t* src, int len, char* name12);

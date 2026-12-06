@@ -10,6 +10,7 @@ constexpr uint16_t kVersion = 2;
 constexpr uint16_t kVersionNoMaster = 1;
 constexpr uint16_t kKindSet = 1;
 constexpr uint16_t kKindKit = 2;
+constexpr uint16_t kKindProject = 3;
 constexpr int kKitVoiceBytes = 8 + 12 + 1 + kMaxParams;
 constexpr int kMixBytes = kMixSlots;
 constexpr int kKitBytes = kKitVoiceBytes + kMixBytes;
@@ -68,19 +69,23 @@ void readKit(const uint8_t* p, KitData& kit, int mixBytes) {
     if (mixBytes > 0) memcpy(kit.mix, p + kKitVoiceBytes, mixBytes);
 }
 
-int encode(uint16_t kind, const uint8_t* payload, int payloadLen, uint32_t sequence, uint8_t* dst,
-           int cap) {
-    const int total = 16 + payloadLen + 4;
-    if (total > cap) return 0;
+// Header and CRC around a payload already at dst + 16.
+int seal(uint16_t kind, int payloadLen, uint32_t sequence, uint8_t* dst) {
     memcpy(dst, "DRBX", 4);
     write16(dst + 4, kVersion);
     write16(dst + 6, kind);
     write32(dst + 8, sequence);
     write16(dst + 12, static_cast<uint16_t>(payloadLen));
     write16(dst + 14, 0);
-    memcpy(dst + 16, payload, payloadLen);
     write32(dst + 16 + payloadLen, crc32(dst, 16 + payloadLen));
-    return total;
+    return 16 + payloadLen + 4;
+}
+
+int encode(uint16_t kind, const uint8_t* payload, int payloadLen, uint32_t sequence, uint8_t* dst,
+           int cap) {
+    if (16 + payloadLen + 4 > cap) return 0;
+    memcpy(dst + 16, payload, payloadLen);
+    return seal(kind, payloadLen, sequence, dst);
 }
 
 bool decode(const uint8_t* src, int len, uint16_t expectKind, const uint8_t** payload, int* payloadLen,
@@ -256,5 +261,161 @@ bool factoryKit(int slot, KitData& kit) {
     for (int i = 0; drum->name[i] && i < 11; ++i) kit.name[i] = drum->name[i];
     kit.count = 8;
     memcpy(kit.values, drum->values, 8);
+    return true;
+}
+
+namespace {
+
+// Demo sounds. SID: PW PWAD PWRS WAVE MOD MSRC MFRQ TUNE / ATK HOLD DEC REL DIST VOL - PORT /
+// BASE WDTH HPQ LPQ ATK DEC BOFS WOFS. A saw lead with a slow pulse sweep and a little glide.
+const uint8_t kDemoSid[24] = {64, 30, 0, 38, 0, 64, 64, 64, 0, 127, 70, 50, 64, 100, 64, 12,
+                              0, 96, 0, 48, 0, 70, 64, 84};
+// 303: WAVE CUT RESO ENV DEC ACC SLID VOL. Slides on overlapping notes.
+const uint8_t kDemoAcid[8] = {18, 40, 92, 90, 54, 96, 30, 100};
+
+struct DemoDrum {
+    int kit;  // factory kit slot
+    uint8_t mix[kMixSlots];  // vol, dly, rev, cho, drv, pan
+};
+
+// Pads 1-13 in BeatStep Pro order: kick and snare first, hats, then the rest.
+const DemoDrum kDemoDrums[13] = {
+    {17, {127, 0, 0, 0, 10, 64}},   // 808 BD
+    {18, {120, 0, 20, 0, 0, 64}},   // 808 SD
+    {19, {110, 0, 0, 0, 0, 74}},    // 808 CH
+    {20, {105, 0, 10, 0, 0, 78}},   // 808 OH
+    {21, {115, 0, 30, 0, 0, 58}},   // 808 CP
+    {22, {110, 15, 0, 0, 0, 52}},   // 808 RS
+    {23, {100, 20, 0, 0, 0, 76}},   // 808 CB
+    {24, {120, 0, 10, 0, 0, 40}},   // 808 LT
+    {25, {120, 0, 10, 0, 0, 64}},   // 808 MT
+    {26, {120, 0, 10, 0, 0, 88}},   // 808 HT
+    {27, {100, 0, 20, 0, 0, 48}},   // 808 CY
+    {28, {110, 0, 0, 0, 0, 70}},    // 808 PH
+    {17, {120, 0, 0, 0, 10, 64}},   // a deeper, longer kick, set below
+};
+
+void name(char* dst, const char* src) {
+    for (int i = 0; src[i] && i < 11; ++i) dst[i] = src[i];
+}
+
+}  // namespace
+
+bool factorySet(int slot, SetData& set) {
+    if (slot != kDemoSetSlot) return false;
+    set = SetData();
+    name(set.name, "DEMO");
+    for (int ch = 0; ch < kChannels; ++ch) memcpy(set.channels[ch].mix, kMixInit, kMixSlots);
+
+    KitData& lead = set.channels[0];
+    name(lead.machine, machineCode(kMachineSid));
+    name(lead.name, "DEMO LEAD");
+    lead.count = 24;
+    memcpy(lead.values, kDemoSid, 24);
+    const uint8_t leadMix[kMixSlots] = {110, 40, 30, 20, 0, kPanCenter};
+    memcpy(lead.mix, leadMix, kMixSlots);
+
+    KitData& bass = set.channels[1];
+    name(bass.machine, machineCode(kMachine303));
+    name(bass.name, "DEMO BASS");
+    bass.count = 8;
+    memcpy(bass.values, kDemoAcid, 8);
+    const uint8_t bassMix[kMixSlots] = {120, 0, 0, 0, 30, kPanCenter};
+    memcpy(bass.mix, bassMix, kMixSlots);
+
+    for (int i = 0; i < 13; ++i) {
+        KitData& drum = set.channels[2 + i];
+        factoryKit(kDemoDrums[i].kit, drum);
+        memcpy(drum.mix, kDemoDrums[i].mix, kMixSlots);
+    }
+    KitData& low = set.channels[14];
+    memset(low.name, 0, sizeof low.name);
+    name(low.name, "808 BD LO");
+    low.values[1] = 50;   // TUNE lower
+    low.values[2] = 112;  // DEC longer
+
+    for (int i = 0; i < kFxParams; ++i) set.fx[i] = fxDefault(i);
+    set.fx[kFxDelaySync] = 79;  // dotted eighth at the clock's tempo
+    set.fx[kFxDrumIn] = 10;     // the BeatStep Pro drum sequencer's default channel
+    set.fx[kFxDrumStart] = 2;   // pad 1 plays channel 3
+    return true;
+}
+
+int encodeProject(const ProjectData& project, uint32_t sequence, uint8_t* dst, int cap) {
+    // Payload: name, then the state, 16 sets and 64 kits, each a 16-bit
+    // length and a set or kit file image. Length 0 is an empty slot.
+    if (cap < 16 + 12 + 4) return 0;
+    uint8_t* p = dst + 16;
+    uint8_t* end = dst + cap - 4;
+    memcpy(p, project.name, 12);
+    p += 12;
+    auto put = [&](bool ok, bool isSet, const SetData* set, const KitData* kit) {
+        if (!p || end - p < 2) {
+            p = nullptr;
+            return;
+        }
+        int n = 0;
+        if (ok) {
+            n = isSet ? encodeSet(*set, 1, p + 2, static_cast<int>(end - p - 2))
+                      : encodeKit(*kit, 1, p + 2, static_cast<int>(end - p - 2));
+            if (n <= 0) {
+                p = nullptr;
+                return;
+            }
+        }
+        write16(p, static_cast<uint16_t>(n));
+        p += 2 + n;
+    };
+    put(true, true, &project.state, nullptr);
+    for (int i = 0; i < kSetSlots; ++i) put(project.setOk[i], true, &project.sets[i], nullptr);
+    for (int i = 0; i < kKitSlots; ++i) put(project.kitOk[i], false, nullptr, &project.kits[i]);
+    if (!p) return 0;
+    const int payloadLen = static_cast<int>(p - (dst + 16));
+    if (payloadLen > 0xFFFF) return 0;
+    return seal(kKindProject, payloadLen, sequence, dst);
+}
+
+bool decodeProject(const uint8_t* src, int len, ProjectData& project, uint32_t& sequence) {
+    const uint8_t* payload = nullptr;
+    int n = 0;
+    uint16_t version = 0;
+    if (!decode(src, len, kKindProject, &payload, &n, &sequence, &version)) return false;
+    if (n < 12) return false;
+    const uint8_t* p = payload + 12;
+    const uint8_t* end = payload + n;
+    memcpy(project.name, payload, 12);
+    uint32_t seq = 0;
+    // One blob: false when it runs past the end or does not decode.
+    auto take = [&](bool isSet, bool* ok, SetData* set, KitData* kit) {
+        if (end - p < 2) return false;
+        const int size = read16(p);
+        p += 2;
+        if (end - p < size) return false;
+        *ok = size > 0;
+        if (size > 0) {
+            const bool good = isSet ? decodeSet(p, size, *set, seq) : decodeKit(p, size, *kit, seq);
+            if (!good) return false;
+        }
+        p += size;
+        return true;
+    };
+    bool stateOk = false;
+    if (!take(true, &stateOk, &project.state, nullptr) || !stateOk) return false;
+    for (int i = 0; i < kSetSlots; ++i) {
+        if (!take(true, &project.setOk[i], &project.sets[i], nullptr)) return false;
+    }
+    for (int i = 0; i < kKitSlots; ++i) {
+        if (!take(false, &project.kitOk[i], nullptr, &project.kits[i])) return false;
+    }
+    return p == end;
+}
+
+bool projectName(const uint8_t* src, int len, char* name12) {
+    const uint8_t* payload = nullptr;
+    int n = 0;
+    uint16_t version = 0;
+    uint32_t seq = 0;
+    if (!decode(src, len, kKindProject, &payload, &n, &seq, &version) || n < 12) return false;
+    memcpy(name12, payload, 12);
     return true;
 }

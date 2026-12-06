@@ -46,13 +46,21 @@ public:
     bool update(Canvas& canvas, uint32_t nowMs);
 
 private:
-    enum class Mode : uint8_t { Play, Menu, SetSave, SetLoad, KitSave, KitLoad, Machine, Notice };
+    enum class Mode : uint8_t { Play, Menu, SetSave, SetLoad, KitSave, KitLoad, Machine, ProjSave, ProjLoad, Notice };
 
     void send(const SynthCommand& command);
-    void applySet(const SetData& set, bool focusFirst = true);
+    // A project load brings the master volume too; a set load leaves it alone.
+    void applySet(const SetData& set, bool focusFirst = true, bool withMaster = false);
     void loadLibrary();
     void applyKit(int channel, const KitData& kit);
     bool readSet(int slot, SetData& set);
+    // A saved set, or the built-in one in that slot.
+    bool recallSet(int slot, SetData& set);
+    bool saveProject(int slot);
+    bool loadProject(int slot);
+    // Empties a slot on the card: a zero-length file reads as empty.
+    void clearSet(int slot);
+    void clearKit(int slot);
     bool readKit(int slot, KitData& kit);
     bool writeSet(int slot, const SetData& set, uint32_t sequence);
     bool writeKit(int slot, const KitData& kit, uint32_t sequence);

@@ -26,14 +26,12 @@ constexpr int kFxMaster = 15;
 constexpr int kFxDelaySync = 16;
 // Drum map, on the master page: notes 36-51 arriving on channel DRUM (0 is
 // off, 1-15 a channel) play channels PAD1, PAD1+1, ... at note 60, one pad
-// per channel. PAD1 is stored 0-based. Like master volume, they belong to the
-// setup rather than the song: set loads leave them alone.
+// per channel. PAD1 is stored 0-based. A set carries them, since which
+// channels hold drums is part of the set.
 constexpr int kFxDrumIn = 17;
 constexpr int kFxDrumStart = 18;
 constexpr int kDrumFirstNote = 36;
 constexpr int kDrumPads = 16;
-// Master volume and the drum map: kept by autosave, skipped by set loads.
-bool fxIsSetup(int index);
 // Highest value a parameter takes: 127, or fewer for the drum map's channel numbers.
 uint8_t fxMax(int index);
 // Slot of a parameter on a page, or -1 when it is not on that page.

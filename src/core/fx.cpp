@@ -156,8 +156,6 @@ int fxSlotOf(int page, int index) {
     return -1;
 }
 
-bool fxIsSetup(int index) { return index == kFxMaster || index == kFxDrumIn || index == kFxDrumStart; }
-
 uint8_t fxMax(int index) {
     if (index == kFxDrumIn) return kChannels;
     if (index == kFxDrumStart) return kChannels - 1;

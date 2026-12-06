@@ -199,7 +199,7 @@ void testClock() {
     expect(!bridge.playing(3003), "clock: stop");
 }
 
-// A small in-memory card: up to 32 files of one preset each.
+// A small in-memory card: up to 100 files, each up to a project's size.
 class MemoryStorage : public Storage {
 public:
     bool ready() const override { return true; }
@@ -214,11 +214,12 @@ public:
     bool write(const char* name, const uint8_t* buf, int len) override {
         ++writes;
         File* f = find(name);
-        if (!f && count < 32) {
+        if (!f && count < 100) {
             f = &files[count++];
             strncpy(f->name, name, sizeof f->name - 1);
+            f->data = new uint8_t[kProjectBytes];
         }
-        if (!f || len > kPresetBytes) return false;
+        if (!f || len > kProjectBytes) return false;
         memcpy(f->data, buf, len);
         f->len = len;
         return true;
@@ -228,7 +229,7 @@ public:
 private:
     struct File {
         char name[24] = {};
-        uint8_t data[kPresetBytes] = {};
+        uint8_t* data = nullptr;
         int len = 0;
     };
     File* find(const char* name) {
@@ -237,7 +238,7 @@ private:
         }
         return nullptr;
     }
-    File files[32];
+    File files[100];
     int count = 0;
 };
 
@@ -598,7 +599,7 @@ void testDrumMap() {
     expect(s.fxValue(kFxDrumStart) == kChannels - 1, "drum map: PAD1 stops at channel 15");
     expect(s.focusedSlot() == 2, "drum map: the edited cell is the highlighted one");
 
-    // A set load keeps the drum map; it belongs to the setup, like master volume.
+    // A set carries the drum map: which channels hold drums is part of the set.
     static MemoryStorage disk;
     static PresetCache cache;
     static Console console(r.synth, &disk, &cache);
@@ -614,7 +615,7 @@ void testDrumMap() {
     console.servicePrograms();
     for (int i = 0; i < 8; ++i) r.pump(256);
     expectFullSidSet(s, "drum map: the set loaded");
-    expect(s.fxValue(kFxDrumIn) == 11, "drum map: a set load leaves it alone");
+    expect(s.fxValue(kFxDrumIn) == 3, "drum map: a set brings its own");
 
     // A set saved before the drum map (17 FX bytes) still loads, map off.
     set.fx[kFxDrumIn] = 0;
@@ -637,6 +638,130 @@ void testFxSlots() {
     expect(s.fxTouched() == 0, "fx slots: K3 wraps from SYNC to TIME");
 }
 
+// Set slot 16 holds a built-in DEMO set until a set is saved there.
+void testDemoSet() {
+    SetData demo;
+    expect(factorySet(kDemoSetSlot, demo) && !factorySet(1, demo) == true, "demo: only slot 16 is built in");
+    factorySet(kDemoSetSlot, demo);
+    bool drums = true;
+    for (int ch = 2; ch < kChannels; ++ch) drums &= machineKind(demo.channels[ch].machine) == kMachine808;
+    expect(machineKind(demo.channels[0].machine) == kMachineSid && machineKind(demo.channels[1].machine) == kMachine303 && drums,
+           "demo: SID on 1, 303 on 2, 808 on 3-15");
+    uint8_t buf[kPresetBytes];
+    SetData back;
+    uint32_t seq = 0;
+    expect(decodeSet(buf, encodeSet(demo, 1, buf, kPresetBytes), back, seq), "demo: encodes as a normal set");
+
+    static Rig r;
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    console.loadStartup();
+    Synth& s = r.synth;
+    r.queue.push({0xC0 | kCtl, 15, 0});  // program 15: set 16
+    r.pump();
+    console.servicePrograms();
+    for (int i = 0; i < 8; ++i) r.pump(256);
+    expect(s.machineOnChannel(0) == kMachineSid && s.machineOnChannel(1) == kMachine303 &&
+               s.machineOnChannel(14) == kMachine808,
+           "demo: program change loads it");
+    expect(s.fxValue(kFxDrumIn) == 10 && s.fxValue(kFxDrumStart) == 2, "demo: drum map is channel 10 onto 3");
+    r.send(0x99, 36, 100);  // BeatStep Pro drum pad 1, channel 10
+    r.send(0x99, 48, 100);  // pad 13
+    expect(s.view(2).triggerCount() == 1 && s.view(14).triggerCount() == 1, "demo: pads 1 and 13 play channels 3 and 15");
+
+    // A set saved into slot 16 replaces the demo.
+    SetData mine;
+    fullSidSet(mine);
+    disk.write("set_16.bin", buf, encodeSet(mine, 1, buf, kPresetBytes));
+    console.loadStartup();
+    r.queue.push({0xC0 | kCtl, 15, 0});
+    r.pump();
+    console.servicePrograms();
+    for (int i = 0; i < 8; ++i) r.pump(256);
+    expectFullSidSet(s, "demo: a saved set 16 wins");
+}
+
+// A project is one file with the state, master volume, drum map, sets and kits.
+void testProject() {
+    static ProjectData p;
+    static ProjectData back;
+    static uint8_t file[kProjectBytes];
+    memcpy(p.name, "LIVE", 4);
+    fullSidSet(p.state);
+    p.state.fx[kFxMaster] = 100;
+    p.state.fx[kFxDrumIn] = 10;
+    for (int i = 0; i < kSetSlots; ++i) {
+        p.setOk[i] = true;
+        fullSidSet(p.sets[i]);
+    }
+    for (int i = 0; i < kKitSlots; ++i) p.kitOk[i] = factoryKit(17, p.kits[i]);
+    const int n = encodeProject(p, 4, file, kProjectBytes);
+    uint32_t seq = 0;
+    expect(n > 0 && n < kProjectBytes && decodeProject(file, n, back, seq) && seq == 4, "project: a full one fits and reads back");
+    expect(!memcmp(back.name, "LIVE", 4) && back.state.fx[kFxMaster] == 100 && back.state.fx[kFxDrumIn] == 10 &&
+               back.setOk[15] && back.kitOk[63] && !memcmp(&back.kits[63], &p.kits[63], sizeof(KitData)),
+           "project: keeps every part");
+    file[n / 2] ^= 1;
+    expect(!decodeProject(file, n, back, seq), "project: a damaged file is refused");
+
+    // Save on one card, change everything, load it back.
+    static Rig r;
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    uint8_t buf[kPresetBytes];
+    SetData set;
+    fullSidSet(set);
+    disk.write("set_02.bin", buf, encodeSet(set, 1, buf, kPresetBytes));
+    KitData kit;
+    factoryKit(18, kit);
+    disk.write("kit_05.bin", buf, encodeKit(kit, 1, buf, kPresetBytes));
+    console.loadStartup();
+    Synth& s = r.synth;
+    s.perform({SynthOp::SetFx, kFxMaster, 0, 70});
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 10});
+    s.perform({SynthOp::SetMachine, 6, static_cast<int8_t>(kMachineChord), 0});
+
+    auto press = [&](int key) { console.handle({PanelControl::Key, static_cast<uint8_t>(key), 1}, 0); };
+    auto turn = [&](int enc, int d) { console.handle({PanelControl::Encoder, static_cast<uint8_t>(enc), static_cast<int8_t>(d)}, 0); };
+    int menuAt = 0;
+    auto openMenu = [&](int item) {
+        press(0);  // K1: menu
+        for (; menuAt != item; menuAt = (menuAt + 1) % 8) turn(1, 1);
+        press(2);  // K3: open
+    };
+    auto closeNotice = [&]() {
+        console.tick(1000);  // the notice times out into the menu
+        press(0);            // K1: back to play
+    };
+    openMenu(6);  // PROJ SAVE, slot 1
+    press(2);
+    r.pump();
+    expect(disk.writes > 0, "project: saved to the card");
+    closeNotice();
+
+    // Everything changes: other sound, other master, a set and a kit gone, a new set.
+    s.perform({SynthOp::SetFx, kFxMaster, 0, 91});
+    s.perform({SynthOp::SetFx, kFxDrumIn, 0, 0});
+    s.perform({SynthOp::SetMachine, 6, static_cast<int8_t>(kMachineNone), 0});
+    SetData other;
+    fullSidSet(other);
+    other.channels[0].values[0] = 1;
+    disk.write("set_03.bin", buf, encodeSet(other, 1, buf, kPresetBytes));
+    disk.write("set_02.bin", buf, 0);
+    disk.write("kit_05.bin", buf, 0);
+    console.loadStartup();
+
+    openMenu(7);  // PROJ LOAD, slot 1
+    press(2);
+    for (int i = 0; i < 8; ++i) r.pump(256);
+    expect(s.fxValue(kFxMaster) == 70 && s.fxValue(kFxDrumIn) == 10, "project: brings master volume and drum map");
+    expect(s.machineOnChannel(6) == kMachineChord, "project: brings the sound");
+    console.loadStartup();  // read the card again
+    expect(cache.setOk[1] && !cache.setOk[2] && cache.kitOk[4], "project: sets and kits on the card are as saved");
+}
+
 int main() {
     testRelative();
     testController();
@@ -652,6 +777,8 @@ int main() {
     testMachineList();
     testDrumMap();
     testFxSlots();
+    testDemoSet();
+    testProject();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;
 }

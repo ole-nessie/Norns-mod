@@ -122,6 +122,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <p><b>The idea in one line.</b> Each MIDI channel from 1 to 15 holds one machine, like one Octatrack track per drum. The screen shows one channel at a time, eight parameters to a page, and both controllers edit whatever the screen shows.</p>
     <p><b>Channel 16</b> belongs to the BeatStep Pro's knobs and buttons and never plays a sound.</p>
     <p><b>At first boot</b> channel 1 is EFM DR and channel 2 is SID; the rest are empty until you give them a machine.</p>
+    <p><b>For a quick start</b> load the built-in <a href="#demo">DEMO set</a> from set slot 16. It plays from a BeatStep Pro at its factory settings.</p>
   </div>
 </div></section>
 
@@ -145,7 +146,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <figure class="shot"><img src="{{img:mix}}" alt="MIX page with DLY, REV, CHO, DRV, VOL and PAN"><figcaption>MIX: the four effect sends, volume and pan.</figcaption></figure>
     <figure class="shot"><img src="{{img:delay}}" alt="Delay page with TIME, FDBK, DTNE, DLEV, SYNC and the incoming tempo 124.0BPM"><figcaption>Delay: the header shows the clock's tempo when one comes in.</figcaption></figure>
     <figure class="shot"><img src="{{img:master}}" alt="Master page: VOL +6.0, DRUM CH11, PAD1 CH1, CPU 37 percent, LIMIT -2.5 dB"><figcaption>Master: volume in dB, the drum map, audio load and limiter.</figcaption></figure>
-    <figure class="shot"><img src="{{img:menu}}" alt="Menu with SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX"><figcaption>The menu, opened with K1.</figcaption></figure>
+    <figure class="shot"><img src="{{img:menu}}" alt="Menu with SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX"><figcaption>The menu, opened with K1. PROJ SAVE and PROJ LOAD are below FX: keep turning E2.</figcaption></figure>
     <figure class="shot"><img src="{{img:setsave}}" alt="Set save screen with a slot number and a name"><figcaption>Saving a set: E1 slot, E2 letter position, E3 letter.</figcaption></figure>
   </div>
 </div></section>
@@ -200,11 +201,13 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <thead><tr><th>Item</th><th>What you do there</th></tr></thead>
         <tbody>
           <tr><td class="k">SET SAVE</td><td>E1 slot 1–16, E2 letter position, E3 letter. K3 saves.</td></tr>
-          <tr><td class="k">SET LOAD</td><td>E1 slot. K3 loads all fifteen channels and the effects.</td></tr>
+          <tr><td class="k">SET LOAD</td><td>E1 slot. K3 loads all fifteen channels, the effects and the drum map. Slot 16 holds the DEMO set until you save over it.</td></tr>
           <tr><td class="k">KIT SAVE</td><td>Saves the channel on screen. E1 slot 1–64, E2/E3 name, K3 saves.</td></tr>
           <tr><td class="k">KIT LOAD</td><td>E1 walks the kits for this channel's machine. K3 loads.</td></tr>
           <tr><td class="k">MACHINE</td><td>E3 picks the machine for the channel on screen. K3 sets it.</td></tr>
           <tr><td class="k">FX</td><td>Jumps to the master delay page. E2 then moves through the effects.</td></tr>
+          <tr><td class="k">PROJ SAVE</td><td>Everything into one file: E1 slot 1–8, E2/E3 name, K3 saves. See <a href="#project">projects</a>.</td></tr>
+          <tr><td class="k">PROJ LOAD</td><td>E1 slot. K3 brings everything back, replacing the sets and kits on the card.</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -257,7 +260,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <p>VOL goes from OFF up to <b>+18 dB</b> in 0.5 dB steps; 0.0 is the default. A limiter after it keeps the output just under full scale, so you can turn up for a quiet sound card without clipping. Pushed hard, it pumps: back off a little if the mix starts breathing.</p>
       <p><b>CPU</b> on the same page is the audio time used, as a percentage of the time available. Near 100% you will hear dropouts. <b>LIMIT</b> shows how far the limiter is turning the sound down. Both hold their peak for about a second.</p>
       <p>DRUM and PAD1 on the same page set up the <a href="#drums">drum map</a>.</p>
-      <p>The master volume and the drum map belong to your setup, not your song: they are kept at power-up, and loading a set leaves them alone.</p>
+      <p>The master volume belongs to your room, not your song: it is kept at power-up, and loading a set leaves it alone. A project brings it back. The drum map is part of each set, since which channels hold drums is part of the song.</p>
     </div>
     <div>
       <h3>Master effects (top pads 1–4)</h3>
@@ -281,7 +284,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
 <section id="save"><div class="wrap two">
   <div>
     <h2>Sets and kits</h2>
-    <p>A <b>set</b> is everything: all fifteen channels, their machines, parameters and mix, plus the master effects. There are 16 set slots.</p>
+    <p>A <b>set</b> is a whole song's sound: all fifteen channels, their machines, parameters and mix, the master effects and the drum map. Only the master volume stays out. There are 16 set slots.</p>
     <p>A <b>kit</b> is one channel: its machine, parameters and mix. There are 64 kit slots. Kit load and encoder 6 only offer kits for the machine already on the channel; an empty channel sees every kit and takes the kit's machine.</p>
     <h3>Factory kits</h3>
     <div class="scroll"><table>
@@ -293,6 +296,17 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       </tbody>
     </table></div>
     <p>A kit you save over a factory slot replaces it. Slots 41–64 start empty.</p>
+    <h3 id="demo">The DEMO set (set slot 16)</h3>
+    <p>Built in, like the factory kits. A set you save into slot 16 replaces it.</p>
+    <div class="scroll"><table>
+      <thead><tr><th class="k">Channel</th><th>Sound</th><th>Played by</th></tr></thead>
+      <tbody>
+        <tr><td class="n">1</td><td>SID saw lead with a slow pulse sweep and a little glide</td><td>BeatStep Pro sequencer 1 (channel 1)</td></tr>
+        <tr><td class="n">2</td><td>303 bass, slides on</td><td>Sequencer 2 (channel 2)</td></tr>
+        <tr><td class="n">3–15</td><td>808: BD, SD, CH, OH, CP, RS, CB, LT, MT, HT, CY, PH, and a deep long BD</td><td>Drum pads 1–13 (channel 10)</td></tr>
+      </tbody>
+    </table></div>
+    <p>Its drum map is DRUM CH10, PAD1 CH3, and the delay is synced to a dotted eighth. Channels 1, 2 and 10 are the BeatStep Pro's factory channels, so a BeatStep Pro straight from the box plays it.</p>
   </div>
   <div>
     <h3>Autosave</h3>
@@ -302,12 +316,15 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <div class="scroll"><table class="stack">
       <thead><tr><th>Message</th><th>Loads</th></tr></thead>
       <tbody>
-        <tr><td class="k">Program change, channel 16</td><td>Set: program 0 is set 1, up to program 15 for set 16.</td></tr>
+        <tr><td class="k">Program change, channel 16</td><td>Set: program 0 is set 1, up to program 15 for set 16 (the DEMO set until you save there).</td></tr>
         <tr><td class="k">Program change, channel 1–15</td><td>Kit on that channel: program 0 is kit 1, up to program 63 for kit 64. The kit brings its own machine.</td></tr>
       </tbody>
     </table></div>
     <p>Notes right behind a program change wait until the new sound is in, a few milliseconds, so the first beat of a new pattern already plays the new set. An empty slot changes nothing.</p>
-    <p>Files live in <code>/drumbox/</code> on the card's boot partition: <code>state_a.bin</code>, <code>state_b.bin</code>, <code>set_01.bin</code>… and <code>kit_01.bin</code>…</p>
+    <h3 id="project">Projects: everything in one file</h3>
+    <p>A <b>project</b> holds all of it: the current sound with its master volume and drum map, all 16 sets and all 64 kits. There are 8 project slots, under PROJ SAVE and PROJ LOAD in the menu.</p>
+    <p>Loading a project replaces the sets and kits on the card with the project's: a slot that was empty in the project becomes empty. Save a project of what you have first if you want to keep it. Loading writes to the card for a second or two, so do it with the transport stopped.</p>
+    <p>Files live in <code>/drumbox/</code> on the card's boot partition: <code>state_a.bin</code>, <code>state_b.bin</code>, <code>set_01.bin</code>…, <code>kit_01.bin</code>… and <code>proj_01.bin</code>…. Copy a <code>proj_</code> file to keep or share a whole setup, or the folder to back up everything.</p>
   </div>
 </div></section>
 
@@ -326,12 +343,14 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <li>Turn encoder 2 to set <b>DRUM</b> to the drum sequencer's channel, for example CH11. OFF turns the map off.</li>
         <li>Turn encoder 3 to set <b>PAD1</b>, the channel pad 1 plays. The other pads follow in order.</li>
         <li>Give each channel a pad will play a machine, by encoder 5 or a kit with encoder 6.</li>
+        <li>Save a set: DRUM and PAD1 are saved with it.</li>
       </ol>
+      <p>Or load the <a href="#demo">DEMO set</a> from set slot 16: it is already set up for a BeatStep Pro at its factory channels.</p>
       <p>On the norns, E2 goes to the MASTER page, K2/K3 pick the cell and E3 turns it.</p>
       <div class="scroll"><table class="stack">
         <thead><tr><th>Cell</th><th>Values</th><th>Does</th></tr></thead>
         <tbody>
-          <tr><td class="k">DRUM</td><td>OFF, CH1–CH15</td><td>The channel whose notes are spread over the pads. Off by default.</td></tr>
+          <tr><td class="k">DRUM</td><td>OFF, CH1–CH15</td><td>The channel whose notes are spread over the pads. Off until you set it or load a set that has it.</td></tr>
           <tr><td class="k">PAD1</td><td>CH1–CH15</td><td>The channel pad 1 plays. Pad 2 plays the next one, and so on up to channel 15.</td></tr>
         </tbody>
       </table></div>
