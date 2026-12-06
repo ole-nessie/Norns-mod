@@ -19,6 +19,10 @@ PresetCache gPresets;
 }  // namespace
 
 CKernel* CKernel::instance_ = nullptr;
+MachinePool CKernel::pool_;
+MidiQueue CKernel::usbQueues_[CKernel::kUsbMidiPorts];
+SpscQueue<SyncEvent, 64> CKernel::syncQueues_[CKernel::kUsbMidiPorts];
+MidiQueue CKernel::serialQueue_;
 
 CKernel::CKernel()
     : cpu_(CPUSpeedMaximum),

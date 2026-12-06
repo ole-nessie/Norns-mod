@@ -80,7 +80,9 @@ private:
     Canvas canvas_;
 
     SdStorage sd_;
-    MachinePool pool_;
+    // CKernel lives on main()'s stack (128 KB in Circle), and the audio IRQ
+    // runs on top of it. The big buffers are static members, outside the object.
+    static MachinePool pool_;
     Synth synth_;
     Console console_;
     Panel panel_;
@@ -88,9 +90,9 @@ private:
 
     static constexpr int kUsbMidiPorts = 4;
     static constexpr unsigned kSerialSyncSource = kUsbMidiPorts;
-    MidiQueue usbQueues_[kUsbMidiPorts];  // one producer IRQ per USB device
-    SpscQueue<SyncEvent, 64> syncQueues_[kUsbMidiPorts];
-    MidiQueue serialQueue_;               // producer: main loop
+    static MidiQueue usbQueues_[kUsbMidiPorts];  // one producer IRQ per USB device
+    static SpscQueue<SyncEvent, 64> syncQueues_[kUsbMidiPorts];
+    static MidiQueue serialQueue_;               // producer: main loop
     MidiParser serialParser_;
     MidiClockBridge clockBridge_;
     int sppNeed_ = 0;
