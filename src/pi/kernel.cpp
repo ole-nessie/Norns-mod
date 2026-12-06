@@ -259,7 +259,7 @@ void CKernel::Run() {
         for (int i = 0; i < nEvents; ++i) console_.handle(events[i], nowMs);
         if (nowMs - lastFrame >= kFrameMs) {
             lastFrame = nowMs;
-            console_.tick(nowMs);
+            console_.tick(nowMs, clockBridge_.playing(nowMs));
             if (console_.open()) {
                 menuWasOpen = TRUE;
                 if (console_.update(canvas_, nowMs)) oled_.Show(canvas_);

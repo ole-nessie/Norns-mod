@@ -12,11 +12,10 @@ namespace {
 
 constexpr int kMenuCount = 6;
 const char* const kMenu[kMenuCount] = {"SET SAVE", "SET LOAD", "KIT SAVE", "KIT LOAD", "MACHINE", "FX"};
-const uint8_t kMachineChoices[] = {kMachineEfmDrum, kMachineSid, kMachineMetal, kMachine808,
-                                   kMachineFm,      kMachineFm4, kMachine303,   kMachineChord,
-                                   kMachineNone};
 constexpr uint32_t kQuietMs = 3000;
 constexpr uint32_t kForceMs = 30000;
+// While the transport runs, a save waits for stop, or this long as a safety net.
+constexpr uint32_t kPlayingForceMs = 300000;
 constexpr uint32_t kNoticeMs = 900;
 constexpr int kNameLen = 8;
 const char kGlyphs[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
@@ -428,7 +427,7 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
                 mode_ = Mode::Machine;
                 const uint8_t kind = synth_.machineOnChannel(synth_.focusedChannel());
                 machineIndex_ = 0;
-                for (int i = 0; i < static_cast<int>(sizeof kMachineChoices); ++i) {
+                for (int i = 0; i < kMachineChoiceCount; ++i) {
                     if (kMachineChoices[i] == kind) machineIndex_ = i;
                 }
                 drawn_ = false;
@@ -482,7 +481,7 @@ void Console::handle(const PanelEvent& event, uint32_t nowMs) {
         return;
     }
     if (encoder && event.index == 2 && mode_ == Mode::Machine) {
-        const int count = static_cast<int>(sizeof kMachineChoices);
+        const int count = kMachineChoiceCount;
         machineIndex_ = (machineIndex_ + (event.delta > 0 ? 1 : count - 1)) % count;
         drawn_ = false;
         return;
@@ -519,7 +518,7 @@ void Console::applyEncoderKits() {
     }
 }
 
-void Console::tick(uint32_t nowMs) {
+void Console::tick(uint32_t nowMs, bool playing) {
     applyEncoderKits();
     if (mode_ == Mode::Notice && static_cast<int32_t>(noticeUntilMs_ - nowMs) <= 0) {
         mode_ = Mode::Menu;
@@ -533,8 +532,8 @@ void Console::tick(uint32_t nowMs) {
     }
     if (!pending_ || !storage_ || !storage_->ready()) return;
     const bool quiet = nowMs - lastChangeMs_ >= kQuietMs;
-    const bool due = nowMs - lastWriteMs_ >= kForceMs;
-    if (!quiet && !due) return;
+    const bool due = nowMs - lastWriteMs_ >= (playing ? kPlayingForceMs : kForceMs);
+    if (playing ? !due : (!quiet && !due)) return;
     saveState();
     lastWriteMs_ = nowMs;
     if (quiet) pending_ = false;

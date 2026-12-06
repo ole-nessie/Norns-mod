@@ -23,6 +23,13 @@ constexpr uint8_t kMachineFm4 = 7;
 constexpr uint8_t kMachine303 = 8;
 constexpr uint8_t kMachineChord = 9;
 
+// The order of the MACHINE menu and of BeatStep Pro encoder 5. Empty is last.
+// EFM BD is in the pool but not offered here.
+constexpr uint8_t kMachineChoices[] = {kMachineEfmDrum, kMachineSid, kMachineMetal, kMachine808,
+                                       kMachineFm,      kMachineFm4, kMachine303,   kMachineChord,
+                                       kMachineNone};
+constexpr int kMachineChoiceCount = static_cast<int>(sizeof kMachineChoices);
+
 const char* machineCode(uint8_t kind);
 const char* machineName(uint8_t kind);
 uint8_t machineKind(const char* code);

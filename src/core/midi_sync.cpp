@@ -9,6 +9,13 @@ SyncDecision MidiClockBridge::accept(int source, uint8_t status, uint32_t nowMs)
     }
     const bool changed = master_ != source;
     master_ = source;
-    heardMs_ = nowMs;
+    __atomic_store_n(&heardMs_, nowMs, __ATOMIC_RELAXED);
+    if (status == 0xFA || status == 0xFB) __atomic_store_n(&playing_, 1, __ATOMIC_RELAXED);
+    else if (status == 0xFC) __atomic_store_n(&playing_, 0, __ATOMIC_RELAXED);
     return changed ? SyncDecision::NewMaster : SyncDecision::Forward;
+}
+
+bool MidiClockBridge::playing(uint32_t nowMs) const {
+    if (!__atomic_load_n(&playing_, __ATOMIC_RELAXED)) return false;
+    return nowMs - __atomic_load_n(&heardMs_, __ATOMIC_RELAXED) < kPlayTimeoutMs;
 }

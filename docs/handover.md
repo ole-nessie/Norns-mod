@@ -24,6 +24,7 @@ The synth is a sound module. It follows notes and control-change messages. It do
 | `scripts/setup-pi.sh` | Downloads Circle Step51.1.1, the Arm GNU toolchain 15.2.rel1, and the Pi boot files into `pi-deps/`. |
 | `scripts/build-pi.sh` | Builds `kernel8.img` and collects `dist/sdcard/`. |
 | `third_party/glcdfont.h` | 5x7 font for the OLED. |
+| `tests/core_tests.cpp` | Offline checks of the core, run by `ctest`. |
 | `docs/beatstep-pro-setup.md` | Arturia MIDI Control Center template, and how the Octatrack sits next to it. |
 
 `pi-deps/`, `build/`, and `dist/` are gitignored. Run `scripts/setup-pi.sh` on a fresh checkout before the Pi build.
@@ -40,6 +41,14 @@ cmake -S . -B build && cmake --build build
 ./build/drumbox --midi "BeatStep"
 ./build/drumbox --no-display
 ```
+
+Offline checks of the core (controller mapping, presets, master and limiter, clock state, autosave timing):
+
+```sh
+ctest --test-dir build      # or ./build/core_tests
+```
+
+They live in `tests/core_tests.cpp` and run in milliseconds. Add a check there when you change the mapping or the file format.
 
 `--monitor` prints notes and controllers, plus start, stop, continue, and song position. Clock bytes are forwarded and not printed.
 
@@ -94,7 +103,7 @@ One `MachinePool` builds every machine for every channel before audio starts. A 
 | CHORD | `CHRD` | `kMachineChord` | 1 | The note is the root. Four held chords. |
 | EMPTY | | `kMachineNone` | | The channel is silent. |
 
-`EFM BD` (`EFMBD`, `src/core/efm_kick.*`) is still in the pool. The machine menu and BeatStep Pro encoder 5 do not list it. They offer EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty. The menu order is `kMachineChoices` in `src/core/ui/console.cpp`.
+`EFM BD` (`EFMBD`, `src/core/efm_kick.*`) is still in the pool. The machine menu and BeatStep Pro encoder 5 do not list it. They offer EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty. The order is `kMachineChoices` in `src/core/machines.h`.
 
 Parameters are pages of eight, matching an Elektron page (`kParamsPerPage` in `src/core/voice.h`). SID has 24 parameters, FM and FM4 have 16, and the others have 8. A later edit of an existing machine appends parameters. Reordering or inserting changes the meaning of saved kits.
 
@@ -165,6 +174,8 @@ Set the Octatrack clock send and transport send on, and set the BeatStep Pro syn
 
 The machines leave a lot of headroom: alone, at their defaults, they peak between about 0.1 (CHORD, 303, FM4) and 0.4 (EFM DR, SID) of full scale. The master volume (`kFxMaster`, FX index 15, page `MASTER`) is the make-up gain. It moves in 0.5 dB steps: 0 is off, 91 (`kMasterUnity`) is 0 dB and the default, and 127 is +18 dB. The OLED shows the value in dB.
 
+The master page also shows two meters on its lower row: CPU, the audio render time as a percentage of the time each callback covers (100% means dropouts), and LIMIT, the limiter's gain reduction. Both hold their peak and fall back over about a second.
+
 After the master gain, a stereo-linked peak limiter in `MixFx::process` holds the output at 0.97 of full scale (instant attack, 150 ms release). At 0 dB it does nothing until the mix would have clipped, so the old sound is unchanged. Pushed hard, it pumps; back the master off if a mix starts breathing.
 
 The master volume is saved in the autosave. A named set stores it, but loading a set leaves the current master volume alone.
@@ -205,7 +216,7 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 | `set_01.bin` … `set_16.bin` | Named sets. |
 | `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. |
 
-Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
+Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
 The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four mix bytes still load. Missing trailing parameters take the machine defaults.
 
@@ -213,7 +224,7 @@ Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 
 
 ## Changing the code
 
-- Add a machine by implementing `Voice`, giving it a stable kind and an 8-character file code, putting one instance per channel in `MachinePool`, and appending it to `kMachineChoices`. Append its parameters; do not reuse an old code.
+- Add a machine by implementing `Voice`, giving it a stable kind and an 8-character file code, putting one instance per channel in `MachinePool`, and adding it to `kMachineChoices` in `src/core/machines.h` (the one list the menu and encoder 5 both use). Append its parameters; do not reuse an old code.
 - Keep UI edits on the `Synth::post` path once audio is running.
 - Give each new MIDI source its own queue.
 - Leave channel 16 as `kControllerChannel`.

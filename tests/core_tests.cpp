@@ -1,0 +1,262 @@
+// Offline checks for the portable core. Run with `ctest --test-dir build`
+// or `./build/core_tests`. No hardware, no audio device, no MIDI ports.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "controller.h"
+#include "machines.h"
+#include "midi_sync.h"
+#include "preset.h"
+#include "storage.h"
+#include "synth.h"
+#include "ui/console.h"
+
+namespace {
+
+int fails = 0;
+
+void expect(bool ok, const char* what) {
+    if (!ok) {
+        printf("FAIL %s\n", what);
+        ++fails;
+    }
+}
+
+constexpr uint8_t kCtl = 0x0F;  // MIDI channel 16
+
+// One synth with EFM DR on channel 1 and SID on channel 2, as on a fresh boot.
+struct Rig {
+    MachinePool pool;
+    Synth synth{48000.0f};
+    MidiQueue queue;
+    float frames[2 * 256] = {};
+
+    Rig() {
+        pool.prepare(48000.0f);
+        synth.setPool(&pool);
+        synth.addQueue(&queue);
+        synth.perform({SynthOp::SetMachine, 0, static_cast<int8_t>(kMachineEfmDrum), 0});
+        synth.perform({SynthOp::SetMachine, 1, static_cast<int8_t>(kMachineSid), 0});
+    }
+    void pump(int n = 2) { synth.process(frames, n, 2); }
+    void send(uint8_t status, uint8_t a, uint8_t b) {
+        queue.push({status, a, b});
+        pump();
+    }
+};
+
+void testRelative() {
+    expect(decodeRelative(64) == 0, "relative: 64 is no change");
+    expect(decodeRelative(65) == 1, "relative: 65 is +1");
+    expect(decodeRelative(63) == -1, "relative: 63 is -1");
+    expect(decodeRelative(70) == 6, "relative: 70 is +6");
+}
+
+void testController() {
+    static Rig r;
+    Synth& s = r.synth;
+
+    r.send(0x90 | kCtl, 53, 100);  // number button 2
+    expect(s.focusedChannel() == 1, "button 2 selects the SID");
+    const uint8_t pw = s.view(1).value(SidVoice::PW);
+    r.send(0xB0 | kCtl, 1, 65);
+    expect(s.view(1).value(SidVoice::PW) == pw + 1, "encoder 1 raises PW");
+    expect(s.focusedPage() == 0, "stays on SYN");
+
+    r.send(0x90 | kCtl, 45, 100);  // bottom pad 2
+    expect(s.focusedPage() == 1, "bottom pad 2 selects AMP");
+    r.send(0xB0 | kCtl, 1, 63);
+    expect(s.view(1).value(SidVoice::ATK) == 0, "ATK stays at 0 when turned down");
+    r.send(0xB0 | kCtl, 1, 70);
+    expect(s.view(1).value(SidVoice::ATK) == 6, "encoder 1 raises ATK on the AMP page");
+    const uint8_t dist = s.view(1).value(SidVoice::DIST);
+    r.send(0xB0 | kCtl, 9, 65);
+    expect(s.view(1).value(SidVoice::DIST) == dist + 1, "encoder 9 raises DIST");
+
+    r.send(0x90 | kCtl, 47, 100);  // bottom pad 4
+    expect(s.focusedPage() == s.voicePages(1), "bottom pad 4 opens MIX");
+
+    r.send(0x90 | kCtl, 52, 100);
+    expect(s.focusedChannel() == 0, "button 1 selects EFM DR");
+    r.send(0x90 | kCtl, 46, 100);
+    expect(s.focusedPage() == 0, "page 3 pad is ignored on a one-page machine");
+
+    r.send(0x90 | kCtl, 53, 100);
+    const uint32_t before = s.view(1).triggerCount();
+    r.send(0x90 | kCtl, 51, 110);
+    expect(s.view(1).triggerCount() == before + 1, "audition counts as a trigger");
+    r.send(0x80 | kCtl, 51, 0);
+
+    r.send(0xB0 | 1, kFirstParamCc + SidVoice::WAVE, 10);
+    expect(s.view(1).value(SidVoice::WAVE) == 10, "Octatrack CC sets a parameter");
+    expect(s.focusedPage() == 0, "Octatrack CC shows that parameter's page");
+
+    r.send(0x90 | kCtl, 37, 100);
+    expect(s.editingFx() && s.fxPage() == 1, "top pad 2 opens reverb");
+    r.send(0x90 | kCtl, 40, 100);
+    expect(s.fxPage() == 1, "top pad 5 does nothing");
+    r.send(0x90 | kCtl, 43, 100);
+    expect(s.editingFx() && s.fxPage() == kFxMasterPage, "top pad 8 opens master");
+
+    r.send(0x90 | kCtl, 53, 100);
+    expect(!s.editingFx(), "a number button leaves the effect pages");
+    r.send(0xB0 | kCtl, 16, 66);
+    expect(s.fxValue(kFxMaster) == kMasterUnity + 2, "encoder 16 turns the master volume");
+    expect(s.editingFx() && s.fxPage() == kFxMasterPage, "encoder 16 shows the master page");
+}
+
+void testMaster() {
+    char buf[8];
+    expect(!strcmp(formatFxValue(kFxMaster, kMasterUnity, buf), "0.0"), "master: unity shows 0.0");
+    expect(!strcmp(formatFxValue(kFxMaster, kMasterUnity + 1, buf), "+0.5"), "master: +0.5");
+    expect(!strcmp(formatFxValue(kFxMaster, 127, buf), "+18"), "master: top is +18");
+    expect(!strcmp(formatFxValue(kFxMaster, 72, buf), "-9.5"), "master: -9.5");
+    expect(!strcmp(formatFxValue(kFxMaster, 1, buf), "-45"), "master: -45");
+    expect(!strcmp(formatFxValue(kFxMaster, 0, buf), "OFF"), "master: 0 is off");
+    expect(fabsf(masterGain(kMasterUnity + 12) - 1.9953f) < 1e-3f, "master: +6 dB gain");
+
+    static Rig r;
+    static float out[2 * 24000];
+    auto peak = [&](int frames) {
+        float p = 0.0f;
+        for (int i = 0; i < 2 * frames; ++i) p = fmaxf(p, fabsf(out[i]));
+        return p;
+    };
+    r.synth.perform({SynthOp::SetFx, kFxMaster, 0, 127});
+    r.synth.process(out, 24000, 2);  // let the gain glide up
+    r.queue.push({0x90, 60, 127});
+    r.queue.push({0x91, 48, 127});
+    r.synth.process(out, 24000, 2);
+    expect(peak(24000) <= 0.9701f, "limiter holds the ceiling at +18 dB");
+    expect(peak(24000) > 0.9f, "+18 dB reaches the ceiling");
+    expect(r.synth.limitTenths() > 0, "limiter meter shows gain reduction");
+    r.synth.reportLoad(0.001f, 0.002f);
+    expect(r.synth.loadPercent() == 50, "load meter reads used over budget");
+}
+
+uint32_t crcOf(const uint8_t* p, int n) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (int i = 0; i < n; ++i) {
+        crc ^= p[i];
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+void testPresets() {
+    SetData set;
+    memcpy(set.name, "SET 01", 6);
+    memcpy(set.channels[1].machine, "SID", 3);
+    set.channels[1].count = 3;
+    set.channels[1].values[2] = 40;
+    set.fx[kFxMaster] = 110;
+    uint8_t buf[kPresetBytes];
+    int n = encodeSet(set, 7, buf, kPresetBytes);
+    SetData out;
+    uint32_t seq = 0;
+    expect(n > 0 && decodeSet(buf, n, out, seq) && seq == 7, "set round trip");
+    expect(out.channels[1].values[2] == 40, "set keeps parameters");
+    expect(out.fx[kFxMaster] == 110, "set keeps the master volume");
+
+    buf[n / 2] ^= 0xFF;
+    expect(!decodeSet(buf, n, out, seq), "corrupt CRC is refused");
+
+    // A version 1 file wrote 0 in the master byte. It must not load as silence.
+    set.fx[kFxMaster] = 0;
+    n = encodeSet(set, 8, buf, kPresetBytes);
+    buf[4] = 1;
+    buf[5] = 0;
+    const uint32_t crc = crcOf(buf, n - 4);
+    for (int i = 0; i < 4; ++i) buf[n - 4 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    expect(decodeSet(buf, n, out, seq) && out.fx[kFxMaster] == kMasterUnity,
+           "version 1 set loads the master at 0 dB");
+
+    KitData kit;
+    memcpy(kit.machine, "EFMD", 4);
+    kit.count = 2;
+    kit.values[1] = 9;
+    const int kn = encodeKit(kit, 3, buf, kPresetBytes);
+    KitData kout;
+    expect(decodeKit(buf, kn, kout, seq) && seq == 3 && kout.values[1] == 9, "kit round trip");
+    expect(!decodeSet(buf, kn, out, seq), "a kit does not decode as a set");
+}
+
+void testClock() {
+    MidiClockBridge bridge;
+    expect(!bridge.playing(0), "clock: stopped at boot");
+    expect(bridge.accept(0, 0xF8, 0) == SyncDecision::NewMaster, "clock: first source is master");
+    expect(!bridge.playing(10), "clock: clock alone is not playing");
+    bridge.accept(0, 0xFA, 20);
+    expect(bridge.playing(30), "clock: start means playing");
+    expect(bridge.accept(1, 0xFC, 40) == SyncDecision::Ignore, "clock: echo from another device ignored");
+    expect(bridge.playing(50), "clock: an ignored stop does not stop");
+    bridge.accept(0, 0xF8, 60);
+    expect(!bridge.playing(60 + MidiClockBridge::kPlayTimeoutMs), "clock: silence ends playing");
+    bridge.accept(0, 0xFB, 3000);
+    expect(bridge.playing(3001), "clock: continue means playing");
+    bridge.accept(0, 0xFC, 3002);
+    expect(!bridge.playing(3003), "clock: stop");
+}
+
+class MemoryStorage : public Storage {
+public:
+    bool ready() const override { return true; }
+    bool read(const char*, uint8_t*, int, int*) override { return false; }
+    bool write(const char*, const uint8_t*, int) override {
+        ++writes;
+        return true;
+    }
+    int writes = 0;
+};
+
+void testAutosave() {
+    static Rig r;
+    static MemoryStorage disk;
+    static Console console(r.synth, &disk);
+    console.arm(0);
+
+    auto edit = [&](uint32_t) { r.send(0xB0 | 1, kFirstParamCc, 50); };
+
+    edit(100);
+    console.tick(100, true);
+    console.tick(5000, true);
+    expect(disk.writes == 0, "autosave waits while playing");
+    console.tick(5100, false);
+    expect(disk.writes == 1, "autosave writes after stop");
+
+    edit(6000);
+    console.tick(6000, false);
+    console.tick(9100, false);
+    expect(disk.writes == 2, "autosave writes after 3 s quiet when stopped");
+
+    edit(10000);
+    console.tick(10000, true);
+    console.tick(9100 + 299000, true);
+    expect(disk.writes == 2, "no write before the 5 minute safety net");
+    console.tick(9100 + 300000, true);
+    expect(disk.writes == 3, "safety net writes during a long song");
+}
+
+void testMachineList() {
+    expect(kMachineChoices[kMachineChoiceCount - 1] == kMachineNone, "machine list ends with empty");
+    bool unique = true;
+    for (int i = 0; i < kMachineChoiceCount; ++i) {
+        for (int j = i + 1; j < kMachineChoiceCount; ++j) unique &= kMachineChoices[i] != kMachineChoices[j];
+    }
+    expect(unique, "machine list has no repeats");
+}
+
+}  // namespace
+
+int main() {
+    testRelative();
+    testController();
+    testMaster();
+    testPresets();
+    testClock();
+    testAutosave();
+    testMachineList();
+    printf(fails ? "%d failed\n" : "core tests ok\n", fails);
+    return fails ? 1 : 0;
+}

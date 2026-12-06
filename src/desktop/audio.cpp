@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 
 #include "synth.h"
@@ -24,8 +25,11 @@ std::string lower(std::string s) {
 
 void dataCallback(ma_device* device, void* output, const void*, ma_uint32 frames) {
     auto* synth = static_cast<Synth*>(device->pUserData);
+    const auto start = std::chrono::steady_clock::now();
     synth->process(static_cast<float*>(output), static_cast<int>(frames),
                    static_cast<int>(device->playback.channels));
+    const std::chrono::duration<float> used = std::chrono::steady_clock::now() - start;
+    synth->reportLoad(used.count(), static_cast<float>(frames) / device->sampleRate);
 }
 
 }  // namespace

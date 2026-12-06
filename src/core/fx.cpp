@@ -274,6 +274,7 @@ void MixFx::process(const float* dry, const float* delaySend, const float* rever
     const float step1 = 0.5f / sr;
     const float step2 = 0.8f / sr;
     const float inputPole = onePole(8000.0f, sr);
+    limitFloor_ = 1.0f;
 
     for (int i = 0; i < frames; ++i) {
         delayPos_ += (delayTarget_ - delayPos_) * 0.001f;
@@ -364,6 +365,7 @@ void MixFx::process(const float* dry, const float* delaySend, const float* rever
         const float peak = peakL > peakR ? peakL : peakR;
         limit_ += (1.0f - limit_) * limitRelease_;
         if (peak * limit_ > kLimitCeiling) limit_ = kLimitCeiling / peak;
+        if (limit_ < limitFloor_) limitFloor_ = limit_;
         left[i] = outL * limit_;
         right[i] = outR * limit_;
     }

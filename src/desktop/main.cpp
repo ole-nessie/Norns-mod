@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
             else if (key == '.') console.handle({PanelControl::Encoder, 2, 1}, now);
             else if (!keys.handle(key, synth)) gRunning = false;
         }
-        console.tick(now);
+        console.tick(now, midi.playing(now));
         if (showPage && console.open()) {
             menuWasOpen = true;
             if (console.update(canvas, now)) display.show(canvas);

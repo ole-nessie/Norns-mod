@@ -70,3 +70,10 @@ if(APPLE)
 endif()
 
 target_compile_options(drumbox PRIVATE -Wall -Wextra)
+
+# Offline checks of the core: `ctest --test-dir build`.
+enable_testing()
+add_executable(core_tests tests/core_tests.cpp)
+target_link_libraries(core_tests PRIVATE drumbox_core)
+target_compile_options(core_tests PRIVATE -Wall -Wextra)
+add_test(NAME core_tests COMMAND core_tests)

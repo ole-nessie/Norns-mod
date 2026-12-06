@@ -6,22 +6,22 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume all work on the hardware.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume work. The autosave hold and meters from the same day are not tried on the hardware yet.
 
-## Last session (2026-12-05): master volume and limiter
+## Last session (2026-12-06): timing, meters, tests
 
-Why: the whole device was quiet on an external sound card. The machines peak at roughly 0.1 to 0.4 of full scale at default settings, and there was no master gain.
+- **Autosave waits while the sequencer plays.** An SD write blocks the main loop, which also forwards MIDI clock to the BeatStep Pro. `MidiClockBridge::playing()` follows start/continue/stop from the clock master (and times out after 1 s of silence). `Console::tick(now, playing)` holds the save until stop, with a 5 minute safety net.
+- **Meters on the MASTER page:** CPU (audio render time against its budget, measured in `DrumboxSound::GetChunk` and the desktop audio callback) and LIMIT (limiter gain reduction in dB). Both hold their peak for about a second.
+- **One machine list:** `kMachineChoices` moved to `src/core/machines.h`; `Synth::stepMachine` and the console both use it.
+- **Tests in the repo:** `tests/core_tests.cpp`, run by `ctest --test-dir build`. They replace the old scratch checks in `build/`, which were out of date.
 
-- Master volume in FX slot 15 (`kFxMaster`), page `MASTER`. Steps of 0.5 dB: 0 off, 91 = 0 dB (default, sounds the same as before), 127 = +18 dB. The OLED shows dB.
-- Stereo-linked peak limiter at the end of `MixFx::process` (ceiling 0.97, instant attack, 150 ms release), so turning up does not hard-clip.
-- BeatStep Pro: encoder 16 (CC 16, ch 16) changes it from any view and opens the master page. Top pad 8 (note 43, G1 in Arturia) opens the page. Both need setting in MIDI Control Center; see [docs/beatstep-pro-setup.md](docs/beatstep-pro-setup.md).
-- Save format version 2. Version 1 saves load with the master at 0 dB. A named set load leaves the master alone; the autosave restores it.
+Earlier (2026-12-05): master volume (FX slot 15, 0.5 dB steps up to +18 dB) and a peak limiter. Tested on the norns 2026-12-06.
 
 ## Open issues and next steps
 
-1. CHORD is about 10 dB under SID and the drums at default settings (gain constant 0.28, divided by note count, VOL default 96). A fix was proposed, not done.
-2. Optional: a gain-reduction readout on the master page, so you can see when the limiter is working.
-3. The scratch checks in `build/` (gitignored) are stale: `controller_check.cpp` still expects pads to select channels and fails 6 checks, with or without this change. Move the checks into the repo and update them.
+1. Try this build on the norns: does the BeatStep Pro keep steady time over a long song now, and how high does CPU go with a full kit? Watch CPU while switching several channels to FM or FM4.
+2. CHORD is about 10 dB under SID and the drums at default settings. You decided to leave it for now.
+3. Remaining ideas from the review: pan per channel (the MIX page has free slots), a delay time that follows the clock, program change to load sets and kits from the Octatrack, and timestamped notes if you ever hear flams.
 
 ## Build, run, test
 
@@ -31,7 +31,9 @@ scripts/setup-pi.sh   # once
 scripts/build-pi.sh   # writes dist/sdcard/
 ```
 
-There is no test suite in git. `build/preset_check.cpp` passes; build it with `c++ -std=c++17 -Isrc/core build/preset_check.cpp build/libdrumbox_core.a`.
+```sh
+ctest --test-dir build   # tests/core_tests.cpp
+```
 
 ## Gotchas
 

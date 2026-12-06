@@ -22,7 +22,9 @@ public:
 
     bool open() const { return mode_ != Mode::Play; }
     void handle(const PanelEvent& event, uint32_t nowMs);
-    void tick(uint32_t nowMs);
+    // `playing` holds the autosave while the sequencer runs: an SD write
+    // stalls the main loop, and with it the clock sent to the other devices.
+    void tick(uint32_t nowMs, bool playing = false);
 
     // Draws the menu when it is open and returns true. The play page draws
     // itself when this returns false.

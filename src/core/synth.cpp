@@ -1,5 +1,6 @@
 #include "synth.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "controller.h"
@@ -51,10 +52,8 @@ int Synth::pageCount(int midiChannel) const {
 
 void Synth::stepMachine(int delta) {
     if (delta == 0) return;
-    static const uint8_t kChoices[] = {kMachineEfmDrum, kMachineSid, kMachineMetal, kMachine808,
-                                       kMachineFm,      kMachineFm4, kMachine303,   kMachineChord,
-                                       kMachineNone};
-    constexpr int kCount = static_cast<int>(sizeof kChoices);
+    constexpr int kCount = kMachineChoiceCount;
+    const uint8_t* kChoices = kMachineChoices;
     const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
     __atomic_store_n(&editingFx_, 0, __ATOMIC_RELAXED);
     const uint8_t kind = __atomic_load_n(&kind_[ch], __ATOMIC_RELAXED);
@@ -264,6 +263,18 @@ void Synth::captureFx(uint8_t* dst) const {
     for (int i = 0; i < kFxParams; ++i) dst[i] = fxValue(i);
 }
 
+void Synth::reportLoad(float usedSeconds, float budgetSeconds) {
+    if (budgetSeconds <= 0.0f) return;
+    const float load = usedSeconds / budgetSeconds * 100.0f;
+    // Falls about 50 percent points a second, so a short spike stays readable.
+    loadHold_ -= 50.0f * budgetSeconds;
+    if (load > loadHold_) loadHold_ = load;
+    if (loadHold_ < 0.0f) loadHold_ = 0.0f;
+    int shown = static_cast<int>(loadHold_ + 0.5f);
+    if (shown > 999) shown = 999;
+    __atomic_store_n(&loadPercent_, shown, __ATOMIC_RELAXED);
+}
+
 void Synth::nudgeMaster(int delta) {
     if (delta == 0) return;
     focusFxPage(kFxMasterPage);
@@ -397,6 +408,15 @@ void Synth::process(float* out, int frames, int channels) {
             }
         }
         fxUnit_.process(dry_, sendD_, sendR_, sendC_, sendX_, left_, right_, n);
+        {
+            // Peak hold, falling 20 dB a second.
+            const float floor = fxUnit_.limitFloor();
+            const float db = floor < 0.9999f ? -20.0f * log10f(floor) : 0.0f;
+            limitHold_ -= 20.0f * n / sampleRate_;
+            if (db > limitHold_) limitHold_ = db;
+            if (limitHold_ < 0.0f) limitHold_ = 0.0f;
+            __atomic_store_n(&limitTenths_, static_cast<int>(limitHold_ * 10.0f + 0.5f), __ATOMIC_RELAXED);
+        }
         for (int i = 0; i < n; ++i) {
             float l = left_[i];
             float r = right_[i];

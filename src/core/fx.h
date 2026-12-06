@@ -42,6 +42,8 @@ public:
     void process(const float* dry, const float* delaySend, const float* reverbSend,
                  const float* chorusSend, const float* driveSend, float* left, float* right,
                  int frames);
+    // Lowest limiter gain during the last process() call. 1 means it did nothing.
+    float limitFloor() const { return limitFloor_; }
 
 private:
     float sampleRate_ = 48000.0f;
@@ -81,4 +83,5 @@ private:
     float master_ = 1.0f;
     float limit_ = 1.0f;
     float limitRelease_ = 0.0001f;
+    float limitFloor_ = 1.0f;
 };

@@ -94,6 +94,13 @@ public:
         return __atomic_load_n(&kind_[midiChannel], __ATOMIC_RELAXED);
     }
     uint32_t midiCount() const { return __atomic_load_n(&midiCount_, __ATOMIC_RELAXED); }
+    // Meters for the master page, with a peak hold that falls back over about a second.
+    // Audio time used per callback, in percent of the time the callback covers.
+    int loadPercent() const { return __atomic_load_n(&loadPercent_, __ATOMIC_RELAXED); }
+    // Limiter gain reduction in tenths of a dB. 0 means it is not touching the sound.
+    int limitTenths() const { return __atomic_load_n(&limitTenths_, __ATOMIC_RELAXED); }
+    // Audio side, after process(): how long that call took, against its budget.
+    void reportLoad(float usedSeconds, float budgetSeconds);
     uint32_t editSerial() const { return __atomic_load_n(&editSerial_, __ATOMIC_RELAXED); }
     void capture(int midiChannel, KitData& out) const;
     void captureFx(uint8_t* dst) const;
@@ -140,6 +147,10 @@ private:
     uint8_t kind_[kMaxVoices] = {};
     uint32_t midiCount_ = 0;
     uint32_t editSerial_ = 0;
+    float loadHold_ = 0.0f;
+    float limitHold_ = 0.0f;
+    int loadPercent_ = 0;
+    int limitTenths_ = 0;
     uint8_t lastNote_[kMaxVoices] = {};
     float dry_[kBlock] = {};
     float sendD_[kBlock] = {};

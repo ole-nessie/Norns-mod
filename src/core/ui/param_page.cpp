@@ -51,7 +51,8 @@ bool PageState::operator==(const PageState& o) const {
     return voice == o.voice && midiChannel == o.midiChannel && page == o.page &&
            memcmp(values, o.values, sizeof(values)) == 0 && lastTouched == o.lastTouched &&
            triggerFlash == o.triggerFlash && master == o.master && strip == o.strip &&
-           memcmp(kitName, o.kitName, sizeof(kitName)) == 0;
+           memcmp(kitName, o.kitName, sizeof(kitName)) == 0 && load == o.load &&
+           limitTenths == o.limitTenths;
 }
 
 void drawCells(Canvas& c, const PageState& s, const ParamInfo* params, int count, bool fx) {
@@ -64,6 +65,43 @@ void drawCells(Canvas& c, const PageState& s, const ParamInfo* params, int count
         if (!text) text = formatNumber(s.values[i], number);
         drawCell(c, i, params[i].name, text, s.values[i], i == s.lastTouched);
     }
+}
+
+// Master page, lower row: audio load and limiter gain reduction.
+void drawMeters(Canvas& c, const PageState& s) {
+    const int y = kRowTop[1];
+    char number[4];
+    c.text(2, y, "CPU", 6);
+    char cpu[6];
+    const char* n = formatNumber(s.load, number);
+    int i = 0;
+    for (; n[i]; ++i) cpu[i] = n[i];
+    cpu[i++] = '%';
+    cpu[i] = '\0';
+    c.text(2, y + 9, cpu, s.load >= 80 ? 15 : 12);
+    c.fillRect(2, y + kCellHeight - 2, kCellWidth * 2 - 4, 2, 2);
+    const int loadWidth = (s.load > 100 ? 100 : s.load) * (kCellWidth * 2 - 4) / 100;
+    c.fillRect(2, y + kCellHeight - 2, loadWidth, 2, 12);
+
+    const int x = kCellWidth * 2 + 2;
+    c.text(x, y, "LIMIT", 6);
+    char gr[8];
+    if (s.limitTenths <= 0) {
+        memcpy(gr, "-", 2);
+    } else {
+        const int t = s.limitTenths > 999 ? 999 : s.limitTenths;
+        char* p = gr;
+        *p++ = '-';
+        const char* whole = formatNumber(t / 10, number);
+        while (*whole) *p++ = *whole++;
+        *p++ = '.';
+        *p++ = static_cast<char>('0' + t % 10);
+        memcpy(p, "dB", 3);
+    }
+    c.text(x, y + 9, gr, s.limitTenths > 0 ? 15 : 8);
+    c.fillRect(x, y + kCellHeight - 2, kCellWidth * 2 - 4, 2, 2);
+    const int grWidth = (s.limitTenths > 120 ? 120 : s.limitTenths) * (kCellWidth * 2 - 4) / 120;
+    c.fillRect(x, y + kCellHeight - 2, grWidth, 2, 12);
 }
 
 void drawParamPage(Canvas& c, const PageState& s) {
@@ -79,6 +117,7 @@ void drawParamPage(Canvas& c, const PageState& s) {
         const char* pageName = fxPageName(s.page);
         c.text(Canvas::kWidth - 10 - Canvas::textWidth(pageName), 0, pageName, 9);
         drawCells(c, s, fxParams(s.page), fxSlots(s.page), true);
+        if (s.page == kFxMasterPage) drawMeters(c, s);
         return;
     }
 
@@ -134,6 +173,11 @@ bool PageView::update(Canvas& canvas, uint32_t nowMs) {
         for (int i = 0; i < slots; ++i) state.values[i] = synth_.fxValue(fxParamIndex(state.page, i));
         const int touched = synth_.fxTouched();
         state.lastTouched = touched < first || touched >= first + slots ? -1 : touched - first;
+        if (state.page == kFxMasterPage) {
+            state.load = synth_.loadPercent();
+            // Half-dB steps keep the screen from redrawing on every tiny change.
+            state.limitTenths = (synth_.limitTenths() + 2) / 5 * 5;
+        }
     } else if (const Voice* voice = synth_.voiceOnChannel(ch)) {
         const int touched = view.lastTouched();
         state.voice = voice;

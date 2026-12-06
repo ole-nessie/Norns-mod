@@ -23,15 +23,22 @@ struct SyncEvent {
 };
 
 // One clock source at a time. A device that only echoes clock cannot take over
-// while the master is still sending. Call from one thread only.
+// while the master is still sending. Call accept() from one thread only.
 class MidiClockBridge {
 public:
     static constexpr uint32_t kHoldMs = 500;
+    // Playing ends at stop, or when the master has sent nothing for this long
+    // (unplugged mid-song, or a master that never sends stop).
+    static constexpr uint32_t kPlayTimeoutMs = 1000;
     static constexpr int kNoMaster = -1;
 
     SyncDecision accept(int source, uint8_t status, uint32_t nowMs);
 
+    // True between start/continue and stop from the master. Safe from any thread.
+    bool playing(uint32_t nowMs) const;
+
 private:
     int master_ = kNoMaster;
     uint32_t heardMs_ = 0;
+    uint8_t playing_ = 0;
 };
