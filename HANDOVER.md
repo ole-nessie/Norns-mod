@@ -6,7 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too, except the drum map, demo set and projects, which are new.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
 ## Last session (2026-12-06)
 
@@ -19,22 +19,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 ## Test on the norns
 
-Drum map, demo set and projects are not yet tested on the hardware:
-
-1. SET LOAD slot 16 (or program change 15 on channel 16): channels 1-3 show SID, 303, 808 BD; MASTER page shows DRUM CH10, PAD1 CH3.
-2. BeatStep Pro at factory channels: sequencer 1 plays the SID, sequencer 2 the 303, drum pads 1-13 the 808s.
-3. Change DRUM/PAD1, save a set, load another set and back: the map follows the set.
-4. PROJ SAVE slot 1, change things (sound, master volume, save over a set), PROJ LOAD slot 1: all back, including the master volume. Note how long the load takes on the card.
-5. Effect pages: K3 walks the delay's five cells including SYNC; E3 turns the highlighted cell.
-
-Earlier list, all confirmed working:
-
-1. Program change: on the Octatrack, turn on program change send for pattern changes, channel 16. Save two sets, switch patterns, and listen to the first beat of the new pattern.
-2. Kit by program change on one machine channel.
-3. Delay SYNC with the Octatrack's clock: the header shows the BPM, and echoes stay on the beat when the tempo changes.
-4. Timing: a fast hi-hat pattern should sound steadier; overall latency is 2.7 ms more than before.
-5. CPU on the MASTER page with a full kit, several channels on FM or FM4, and dense patterns. A desktop benchmark of 15 busy channels took about 8% of the budget on a Mac; a Pi 3 is several times slower.
-6. Pan, CHORD level, and BeatStep Pro timing over a long song.
+Everything listed under the last session is confirmed working on the hardware. Items worth rechecking after future changes: project load time on the card, CPU with a full kit and dense patterns, and BeatStep Pro timing over a long song.
 
 ## Open issues and next steps
 
