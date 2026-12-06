@@ -33,6 +33,7 @@ add_library(drumbox_core STATIC
   src/core/preset.cpp
   src/core/fx.cpp
   src/core/analog_drum.cpp
+  src/core/drum_kit.cpp
   src/core/efm_kick.cpp
   src/core/efm_drum.cpp
   src/core/fm_voice.cpp

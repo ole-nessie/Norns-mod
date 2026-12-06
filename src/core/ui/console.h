@@ -53,6 +53,12 @@ private:
     void applySet(const SetData& set, bool focusFirst = true, bool withMaster = false);
     void loadLibrary();
     void applyKit(int channel, const KitData& kit);
+    // The commands that put a kit on a channel, to `send` or to `perform`.
+    template <class Sink>
+    void kitCommands(int channel, const KitData& kit, Sink sink);
+    void applyPadKit(int channel, int pad, const KitData& kit);
+    void stepSet(int steps);
+    void serviceSaveHold(uint32_t nowMs);
     bool readSet(int slot, SetData& set);
     // A saved set, or the built-in one in that slot.
     bool recallSet(int slot, SetData& set);
@@ -101,5 +107,9 @@ private:
     bool pending_ = false;
     bool drawn_ = false;
     int kitSlot_[kChannels] = {};
+    int setSlot_ = 0;  // set loaded or saved last: the SAVE pad's target, SET prev/next's start
+    uint32_t saveHeldSince_ = 0;
+    bool saveHoldDone_ = false;
+    char pendingNotice_[16] = {};
     uint8_t kitKind_[kChannels] = {};
 };

@@ -3,6 +3,7 @@
 #include "acid_voice.h"
 #include "analog_drum.h"
 #include "chord_voice.h"
+#include "drum_kit.h"
 #include "efm_drum.h"
 #include "efm_kick.h"
 #include "fm4_voice.h"
@@ -22,12 +23,16 @@ constexpr uint8_t kMachineEfmDrum = 6;
 constexpr uint8_t kMachineFm4 = 7;
 constexpr uint8_t kMachine303 = 8;
 constexpr uint8_t kMachineChord = 9;
+// A whole drum kit on one channel; see drum_kit.h.
+constexpr uint8_t kMachineDrums = 10;
 
 // The order of the MACHINE menu and of BeatStep Pro encoder 5. Empty is last.
 // EFM BD is in the pool but not offered here.
+// BeatStep Pro encoder 5 skips DRUMS: on a DRUMS channel it changes the
+// selected pad's engine instead, so it could not walk back out.
 constexpr uint8_t kMachineChoices[] = {kMachineEfmDrum, kMachineSid, kMachineMetal, kMachine808,
                                        kMachineFm,      kMachineFm4, kMachine303,   kMachineChord,
-                                       kMachineNone};
+                                       kMachineDrums,   kMachineNone};
 constexpr int kMachineChoiceCount = static_cast<int>(sizeof kMachineChoices);
 
 const char* machineCode(uint8_t kind);
@@ -51,4 +56,5 @@ private:
     Fm4Voice fm4s_[kChannels];
     AcidVoice acids_[kChannels];
     ChordVoice chords_[kChannels];
+    DrumKitVoice drums_[kChannels];
 };

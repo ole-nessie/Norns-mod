@@ -47,6 +47,26 @@ uint32_t read32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24));
 }
 
+bool isDrums(const KitData& kit) { return machineKind(kit.machine) == kMachineDrums; }
+
+constexpr int kPadsBytes = kDrumPads * kDrumPadBytes;
+
+void writePads(uint8_t* p, const DrumPad* pads) {
+    for (int i = 0; i < kDrumPads; ++i, p += kDrumPadBytes) {
+        p[0] = pads[i].engine;
+        memcpy(p + 1, pads[i].values, kParamsPerPage);
+        memcpy(p + 1 + kParamsPerPage, pads[i].pad, kPadParams);
+    }
+}
+
+void readPads(const uint8_t* p, DrumPad* pads) {
+    for (int i = 0; i < kDrumPads; ++i, p += kDrumPadBytes) {
+        pads[i].engine = p[0] < kDrumEngines ? p[0] : 0;
+        memcpy(pads[i].values, p + 1, kParamsPerPage);
+        memcpy(pads[i].pad, p + 1 + kParamsPerPage, kPadParams);
+    }
+}
+
 int writeKit(uint8_t* p, const KitData& kit) {
     memcpy(p, kit.machine, 8);
     memcpy(p + 8, kit.name, 12);
@@ -75,8 +95,10 @@ int seal(uint16_t kind, int payloadLen, uint32_t sequence, uint8_t* dst) {
     write16(dst + 4, kVersion);
     write16(dst + 6, kind);
     write32(dst + 8, sequence);
+    // Payload length: low 16 bits, then the high 16 bits (0 below 64 KB, as
+    // every file was before DRUMS kits).
     write16(dst + 12, static_cast<uint16_t>(payloadLen));
-    write16(dst + 14, 0);
+    write16(dst + 14, static_cast<uint16_t>(payloadLen >> 16));
     write32(dst + 16 + payloadLen, crc32(dst, 16 + payloadLen));
     return 16 + payloadLen + 4;
 }
@@ -94,7 +116,7 @@ bool decode(const uint8_t* src, int len, uint16_t expectKind, const uint8_t** pa
     *version = read16(src + 4);
     if (*version != kVersion && *version != kVersionNoMaster) return false;
     if (read16(src + 6) != expectKind) return false;
-    const int n = read16(src + 12);
+    const int n = read16(src + 12) | (read16(src + 14) << 16);
     if (n < 0 || 16 + n + 4 != len) return false;
     if (read32(src + 16 + n) != crc32(src, 16 + n)) return false;
     *payload = src + 16;
@@ -105,18 +127,39 @@ bool decode(const uint8_t* src, int len, uint16_t expectKind, const uint8_t** pa
 
 }  // namespace
 
+// A set is the fixed part (name, 15 kits, FX), then for each DRUMS channel
+// its channel number and its pads. Firmware from before DRUMS sees the extra
+// bytes as a wrong size and rejects the set rather than misreading it.
 int encodeSet(const SetData& set, uint32_t sequence, uint8_t* dst, int cap) {
-    uint8_t payload[12 + kChannels * kKitBytes + kFxParams];
+    constexpr int kFixed = 12 + kChannels * kKitBytes + kFxParams;
+    int n = kFixed;
+    for (int i = 0; i < kChannels; ++i) {
+        if (isDrums(set.channels[i])) n += 1 + kPadsBytes;
+    }
+    if (16 + n + 4 > cap) return 0;
+    uint8_t* payload = dst + 16;
     memcpy(payload, set.name, 12);
     for (int i = 0; i < kChannels; ++i) writeKit(payload + 12 + i * kKitBytes, set.channels[i]);
     memcpy(payload + 12 + kChannels * kKitBytes, set.fx, kFxParams);
-    return encode(kKindSet, payload, static_cast<int>(sizeof payload), sequence, dst, cap);
+    uint8_t* p = payload + kFixed;
+    for (int i = 0; i < kChannels; ++i) {
+        if (!isDrums(set.channels[i])) continue;
+        *p++ = static_cast<uint8_t>(i);
+        writePads(p, set.channels[i].pads);
+        p += kPadsBytes;
+    }
+    return seal(kKindSet, n, sequence, dst);
 }
 
 int encodeKit(const KitData& kit, uint32_t sequence, uint8_t* dst, int cap) {
-    uint8_t payload[kKitBytes];
+    uint8_t payload[kKitBytes + kPadsBytes];
     writeKit(payload, kit);
-    return encode(kKindKit, payload, kKitBytes, sequence, dst, cap);
+    int n = kKitBytes;
+    if (isDrums(kit)) {
+        writePads(payload + kKitBytes, kit.pads);
+        n += kPadsBytes;
+    }
+    return encode(kKindKit, payload, n, sequence, dst, cap);
 }
 
 bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
@@ -131,6 +174,13 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     int kitBytes = 0;
     int mixBytes = 0;
     int fxBytes = 0;
+    // DRUMS pads after the current fixed part.
+    constexpr int kFixed = 12 + kChannels * kKitBytes + kFxParams;
+    int drumBlocks = 0;
+    if (n > kFixed && (n - kFixed) % (1 + kPadsBytes) == 0) {
+        drumBlocks = (n - kFixed) / (1 + kPadsBytes);
+        n = kFixed;
+    }
     if (n == 12 + 8 * kKitVoiceBytes) {
         channels = 8;
         kitBytes = kKitVoiceBytes;
@@ -159,6 +209,10 @@ bool decodeSet(const uint8_t* src, int len, SetData& set, uint32_t& sequence) {
     for (int i = 0; i < channels; ++i) readKit(payload + 12 + i * kitBytes, set.channels[i], mixBytes);
     if (fxBytes > 0) memcpy(set.fx, payload + 12 + channels * kitBytes, fxBytes);
     if (version == kVersionNoMaster) set.fx[kFxMaster] = fxDefault(kFxMaster);
+    const uint8_t* p = payload + kFixed;
+    for (int b = 0; b < drumBlocks; ++b, p += 1 + kPadsBytes) {
+        if (p[0] < kChannels) readPads(p + 1, set.channels[p[0]].pads);
+    }
     return true;
 }
 
@@ -171,9 +225,10 @@ bool decodeKit(const uint8_t* src, int len, KitData& kit, uint32_t& sequence) {
     if (n == kKitVoiceBytes) mixBytes = 0;
     else if (n == kKitBytesV4) mixBytes = 4;
     else if (n == kKitBytesV5) mixBytes = 5;
-    else if (n == kKitBytes) mixBytes = kMixBytes;
+    else if (n == kKitBytes || n == kKitBytes + kPadsBytes) mixBytes = kMixBytes;
     if (mixBytes < 0) return false;
     readKit(payload, kit, mixBytes);
+    if (n == kKitBytes + kPadsBytes) readPads(payload + kKitBytes, kit.pads);
     return true;
 }
 
@@ -273,26 +328,25 @@ const uint8_t kDemoSid[24] = {64, 30, 0, 38, 0, 64, 64, 64, 0, 127, 70, 50, 64, 
 // 303: WAVE CUT RESO ENV DEC ACC SLID VOL. Slides on overlapping notes.
 const uint8_t kDemoAcid[8] = {18, 40, 92, 90, 54, 96, 30, 100};
 
-struct DemoDrum {
-    int kit;  // factory kit slot
-    uint8_t mix[kMixSlots];  // vol, dly, rev, cho, drv, pan
-};
-
-// Pads 1-13 in BeatStep Pro order: kick and snare first, hats, then the rest.
-const DemoDrum kDemoDrums[13] = {
-    {17, {127, 0, 0, 0, 10, 64}},   // 808 BD
-    {18, {120, 0, 20, 0, 0, 64}},   // 808 SD
-    {19, {110, 0, 0, 0, 0, 74}},    // 808 CH
-    {20, {105, 0, 10, 0, 0, 78}},   // 808 OH
-    {21, {115, 0, 30, 0, 0, 58}},   // 808 CP
-    {22, {110, 15, 0, 0, 0, 52}},   // 808 RS
-    {23, {100, 20, 0, 0, 0, 76}},   // 808 CB
-    {24, {120, 0, 10, 0, 0, 40}},   // 808 LT
-    {25, {120, 0, 10, 0, 0, 64}},   // 808 MT
-    {26, {120, 0, 10, 0, 0, 88}},   // 808 HT
-    {27, {100, 0, 20, 0, 0, 48}},   // 808 CY
-    {28, {110, 0, 0, 0, 0, 70}},    // 808 PH
-    {17, {120, 0, 0, 0, 10, 64}},   // a deeper, longer kick, set below
+// Pad page for the demo kit: LEV PAN VEL CHOK DLY REV CHO DRV, pads 1-16 in
+// BeatStep Pro order (bottom-left first). The engines are the default kit.
+const uint8_t kDemoPads[kDrumPads][kPadParams] = {
+    {127, 64, 127, 0, 0, 0, 0, 10},   // 808 BD
+    {120, 64, 127, 0, 0, 20, 0, 0},   // 808 SD
+    {110, 74, 127, 1, 0, 0, 0, 0},    // 808 CH
+    {105, 78, 127, 1, 0, 10, 0, 0},   // 808 OH
+    {115, 58, 127, 0, 0, 30, 0, 0},   // 808 CP
+    {110, 52, 127, 0, 15, 0, 0, 0},   // 808 RS
+    {100, 76, 127, 0, 20, 0, 0, 0},   // 808 CB
+    {120, 40, 127, 0, 0, 10, 0, 0},   // 808 LT
+    {120, 64, 127, 0, 0, 10, 0, 0},   // 808 MT
+    {120, 88, 127, 0, 0, 10, 0, 0},   // 808 HT
+    {100, 48, 127, 0, 0, 20, 0, 0},   // 808 CY
+    {110, 70, 127, 1, 0, 0, 0, 0},    // 808 PH
+    {120, 64, 127, 0, 0, 0, 0, 10},   // EFM BD
+    {115, 60, 127, 0, 0, 15, 0, 0},   // EFM SD
+    {105, 70, 127, 0, 0, 0, 0, 0},    // EFM CH
+    {110, 56, 127, 0, 10, 20, 0, 0},  // EFM CP
 };
 
 void name(char* dst, const char* src) {
@@ -323,21 +377,20 @@ bool factorySet(int slot, SetData& set) {
     const uint8_t bassMix[kMixSlots] = {120, 0, 0, 0, 30, kPanCenter};
     memcpy(bass.mix, bassMix, kMixSlots);
 
-    for (int i = 0; i < 13; ++i) {
-        KitData& drum = set.channels[2 + i];
-        factoryKit(kDemoDrums[i].kit, drum);
-        memcpy(drum.mix, kDemoDrums[i].mix, kMixSlots);
-    }
-    KitData& low = set.channels[14];
-    memset(low.name, 0, sizeof low.name);
-    name(low.name, "808 BD LO");
-    low.values[1] = 50;   // TUNE lower
-    low.values[2] = 112;  // DEC longer
+    // Channel 10: the BeatStep Pro drum sequencer's default channel.
+    KitData& drums = set.channels[9];
+    name(drums.machine, machineCode(kMachineDrums));
+    name(drums.name, "DEMO KIT");
+    drums.count = DrumKitVoice::kParamCount;
+    defaultDrumPads(drums.pads);
+    for (int p = 0; p < kDrumPads; ++p) memcpy(drums.pads[p].pad, kDemoPads[p], kPadParams);
+    for (int i = 0; i < kParamsPerPage; ++i) drums.values[i] = drums.pads[0].values[i];
+    for (int i = 0; i < kPadParams; ++i) drums.values[kParamsPerPage + i] = drums.pads[0].pad[i];
+    const uint8_t drumMix[kMixSlots] = {120, 0, 0, 0, 0, kPanCenter};
+    memcpy(drums.mix, drumMix, kMixSlots);
 
     for (int i = 0; i < kFxParams; ++i) set.fx[i] = fxDefault(i);
     set.fx[kFxDelaySync] = 79;  // dotted eighth at the clock's tempo
-    set.fx[kFxDrumIn] = 10;     // the BeatStep Pro drum sequencer's default channel
-    set.fx[kFxDrumStart] = 2;   // pad 1 plays channel 3
     return true;
 }
 

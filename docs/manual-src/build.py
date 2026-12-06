@@ -47,11 +47,11 @@ def bsp_svg():
     rows = [
         # (number, label, detail, group)
         [(1, 'Slot 1', 'upper row', 'edit'), (2, 'Slot 2', 'upper row', 'edit'), (3, 'Slot 3', 'upper row', 'edit'),
-         (4, 'Slot 4', 'upper row', 'edit'), (5, 'Machine', 'on this channel', 'sound'), (6, 'Kit', 'for this machine', 'sound'),
-         (7, 'not used', '', 'off'), (8, 'not used', '', 'off')],
+         (4, 'Slot 4', 'upper row', 'edit'), (5, 'Machine', 'DRUMS: pad engine', 'sound'), (6, 'Kit', 'DRUMS: pad', 'sound'),
+         (7, 'Volume', 'this channel', 'edit'), (8, 'Pan', 'this channel', 'edit')],
         [(9, 'Slot 5', 'lower row', 'edit'), (10, 'Slot 6', 'lower row', 'edit'), (11, 'Slot 7', 'lower row', 'edit'),
-         (12, 'Slot 8', 'lower row', 'edit'), (13, 'not used', '', 'off'), (14, 'not used', '', 'off'),
-         (15, 'not used', '', 'off'), (16, 'Master vol', '0.5 dB a click', 'master')],
+         (12, 'Slot 8', 'lower row', 'edit'), (13, 'Delay send', 'this channel', 'edit'), (14, 'Reverb send', 'this channel', 'edit'),
+         (15, 'Tone', 'main sound knob', 'edit'), (16, 'Master vol', '0.5 dB a click', 'master')],
     ]
     o.append(t(232, 86, 'Encoders', 12, '#8a8d93', 400, 'end'))
     o.append(t(232, 101, '1–8', 12, '#8a8d93', 400, 'end'))
@@ -79,14 +79,16 @@ def bsp_svg():
         o.append(f'<rect x="{x}" y="{by}" width="44" height="26" rx="5" fill="#2b2d31" stroke="{G[g]}" stroke-width="2"/>')
         o.append(t(x + 22, by + 18, str(j + 1), 12, '#e9e9ea', 600))
     o.append(f'<path d="M{x0 + 6} {by + 36} v8 H{x0 + 56 * 14 + 50} v-8" fill="none" stroke="{G["nav"]}" stroke-width="2"/>')
-    o.append(t((x0 + 6 + x0 + 56 * 14 + 50) / 2, by + 62, 'Show channel 1–15 on the screen', 14, G['nav'], 700))
+    o.append(t((x0 + 6 + x0 + 56 * 14 + 50) / 2, by + 62, 'Show channel 1–15 · with Mute, Solo or Copy held: act on it', 14, G['nav'], 700))
     o.append(t(x0 + 56 * 15 + 28, by + 62, 'Panic', 14, G['master'], 700))
 
     pads = [
         [('Delay', 'effect page', 'nav'), ('Reverb', 'effect page', 'nav'), ('Chorus', 'effect page', 'nav'),
-         ('Drive', 'effect page', 'nav'), ('', '', 'off'), ('', '', 'off'), ('', '', 'off'), ('Master', 'vol · drum map', 'nav')],
-        [('Page 1', 'machine', 'nav'), ('Page 2', 'machine', 'nav'), ('Page 3', 'machine', 'nav'),
-         ('Mix', 'vol · pan · sends', 'nav'), ('', '', 'off'), ('', '', 'off'), ('', '', 'off'), ('Audition', 'hold to play', 'sound')],
+         ('Drive', 'effect page', 'nav'), ('Mute', 'hold + button', 'sound'), ('Solo', 'hold + button', 'sound'),
+         ('Save', 'hold 1 s', 'sound'), ('Master', 'vol · drum map', 'nav')],
+        [('Page 1', 'machine', 'nav'), ('Page 2', 'machine · pad', 'nav'), ('Page 3', 'machine', 'nav'),
+         ('Mix', 'vol · pan · sends', 'nav'), ('Copy', 'hold + button', 'sound'), ('Set ◀', 'previous set', 'nav'),
+         ('Set ▶', 'next set', 'nav'), ('Audition', 'hold to play', 'sound')],
     ]
     o.append(t(232, 412, 'Pads,', 12, '#8a8d93', 400, 'end'))
     o.append(t(232, 427, 'top row', 12, '#8a8d93', 400, 'end'))
@@ -156,8 +158,35 @@ def drum_svg():
     o.append('</svg>')
     return '\n'.join(o)
 
+def kit_svg():
+    # The DEMO kit on one DRUMS channel: what each drum pad plays.
+    names = ['808 BD', '808 SD', '808 CH', '808 OH', '808 CP', '808 RS', '808 CB', '808 LT',
+             '808 MT', '808 HT', '808 CY', '808 PH', 'EFM BD', 'EFM SD', 'EFM CH', 'EFM CP']
+    choke = {3, 4, 12}
+    W, H = 1000, 300
+    o = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="BeatStep Pro drum pads on one DRUMS channel: '
+         'bottom row pads 1 to 8 are 808 BD, SD, CH, OH, CP, RS, CB, LT; top row pads 9 to 16 are 808 MT, HT, CY, PH '
+         'and EFM BD, SD, CH, CP. The three hats share a choke group." class="dev">']
+    o.append(f'<rect x="8" y="8" width="{W - 16}" height="{H - 16}" rx="20" fill="#1c1d20" stroke="#34363b" stroke-width="2"/>')
+    o.append(t(40, 40, 'Drum mode, DEMO kit on channel 10', 14, '#b9bbc0', 600, 'start'))
+    o.append(t(W - 40, 40, '● choke group 1', 13, G['nav'], 600, 'end'))
+    for r in range(2):
+        y = 60 + r * 112
+        for i in range(8):
+            pad = (1 - r) * 8 + i + 1
+            x = 40 + i * 116
+            fill = f'color-mix(in srgb, {G["sound"]} 20%, #1c1d20)'
+            o.append(f'<rect x="{x}" y="{y}" width="104" height="96" rx="10" style="fill:{fill}" stroke="{G["sound"]}" stroke-width="2"/>')
+            o.append(t(x + 52, y + 26, f'Pad {pad}', 13, '#d4d5d8', 600))
+            o.append(t(x + 52, y + 56, names[pad - 1], 18, '#ffffff', 700))
+            o.append(t(x + 52, y + 80, f'note {35 + pad}', 11.5, '#b9bbc0'))
+            if pad in choke:
+                o.append(f'<circle cx="{x + 90}" cy="{y + 16}" r="6" fill="{G["nav"]}"/>')
+    o.append('</svg>')
+    return '\n'.join(o)
+
 tpl = open(HERE + '/template.html').read()
-tpl = tpl.replace('{{BSP}}', bsp_svg()).replace('{{NORNS}}', norns_svg()).replace('{{DRUMS}}', drum_svg())
+tpl = tpl.replace('{{BSP}}', bsp_svg()).replace('{{NORNS}}', norns_svg()).replace('{{DRUMS}}', drum_svg()).replace('{{KIT}}', kit_svg())
 for k, v in screens.items():
     tpl = tpl.replace('{{img:' + k + '}}', v)
 assert '{{' not in tpl, tpl[tpl.index('{{'):tpl.index('{{') + 40]

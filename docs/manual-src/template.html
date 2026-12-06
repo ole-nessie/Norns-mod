@@ -84,7 +84,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   <p class="lede">A fifteen-channel drum and synth module that runs on norns. The Octatrack plays it, a BeatStep Pro edits it, and the sound comes out of the norns outputs.</p>
   <ul class="facts">
     <li><b>15</b><span>channels, one machine each</span></li>
-    <li><b>8</b><span>machines</span></li>
+    <li><b>9</b><span>machines</span></li>
     <li><b>16</b><span>sets</span></li>
     <li><b>64</b><span>kits</span></li>
     <li><b>4</b><span>master effects</span></li>
@@ -97,12 +97,12 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   </ul>
   <figure class="shot" style="margin-top:16px">
     <div class="devbox">{{BSP}}</div>
-    <figcaption>The BeatStep Pro in Control Mode. The eight blue encoders match the eight cells on the screen: the top row edits the upper row, the bottom row the lower row. On a phone, scroll the picture sideways.</figcaption>
+    <figcaption>The BeatStep Pro in Control Mode. Encoders 1–4 and 9–12 match the eight cells on the screen: the top row edits the upper row, the bottom row the lower row. Encoders 7, 8 and 13–15 always work on the channel shown. On a phone, scroll the picture sideways.</figcaption>
   </figure>
 </header>
 
 <nav class="toc" aria-label="Sections"><div class="wrap">
-  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#drums">BeatStep Pro drums</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
+  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#drums">Drums</a><a href="#perform">Mutes and sets</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
 </div></nav>
 
 <main>
@@ -122,7 +122,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <p><b>The idea in one line.</b> Each MIDI channel from 1 to 15 holds one machine, like one Octatrack track per drum. The screen shows one channel at a time, eight parameters to a page, and both controllers edit whatever the screen shows.</p>
     <p><b>Channel 16</b> belongs to the BeatStep Pro's knobs and buttons and never plays a sound.</p>
     <p><b>At first boot</b> channel 1 is EFM DR and channel 2 is SID; the rest are empty until you give them a machine.</p>
-    <p><b>For a quick start</b> load the built-in <a href="#demo">DEMO set</a> from set slot 16. It plays from a BeatStep Pro at its factory settings.</p>
+    <p><b>For a quick start</b> load the built-in <a href="#demo">DEMO set</a> from set slot 16: SID on channel 1, 303 on 2 and a whole drum kit on 10. It plays from a BeatStep Pro at its factory settings.</p>
   </div>
 </div></section>
 
@@ -137,6 +137,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <li><b>Activity square</b> in the corner flashes on every incoming MIDI message.</li>
         <li><b>Eight cells</b> in two rows of four. Each shows a parameter name, its value, and a bar for 0–127.</li>
         <li><b>The highlighted cell</b> is the last one you edited. The norns K2/K3 move the highlight and E3 turns it.</li>
+        <li><b>The channel strip</b> along the bottom: one small cell for each channel 1–15. Filled has a machine, a dot is empty, an outline is muted. A cell lights up when its channel plays; the one on the screen is brighter.</li>
       </ol>
       <p>A CC from the Octatrack on a machine channel brings that channel and page to the screen, so you can watch a p-lock land. Notes never move the screen.</p>
     </div>
@@ -148,6 +149,8 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <figure class="shot"><img src="{{img:master}}" alt="Master page: VOL +6.0, DRUM CH11, PAD1 CH1, FOLW STOP, CPU 37 percent, LIMIT -2.5 dB"><figcaption>Master: volume in dB, the drum map, audio load and limiter.</figcaption></figure>
     <figure class="shot"><img src="{{img:menu}}" alt="Menu with SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX"><figcaption>The menu, opened with K1. PROJ SAVE and PROJ LOAD are below FX: keep turning E2.</figcaption></figure>
     <figure class="shot"><img src="{{img:setsave}}" alt="Set save screen with a slot number and a name"><figcaption>Saving a set: E1 slot, E2 letter position, E3 letter.</figcaption></figure>
+    <figure class="shot"><img src="{{img:drums}}" alt="DRUMS channel 10, pad 4, a hat, PAD page: LEV 127, PAN C, VEL 127, CHOK 1, DLY 0, REV 10, CHO 0, DRV 0"><figcaption>A DRUMS channel: pad 4's own page, with its own sends.</figcaption></figure>
+    <figure class="shot"><img src="{{img:mute}}" alt="Channel 2 muted: the channel number in reverse, and outlined cells for channels 2 and 3 in the strip"><figcaption>Channel 2 muted: the channel number is reversed, and its strip cell is an outline.</figcaption></figure>
   </div>
 </div></section>
 
@@ -159,16 +162,23 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <tbody>
       <tr><td class="k"><span class="dot edit"></span>Encoders 1–4</td><td>Slots 1–4</td><td>The upper row of the screen, whatever page is showing.</td></tr>
       <tr><td class="k"><span class="dot edit"></span>Encoders 9–12</td><td>Slots 5–8</td><td>The lower row. On MIX, encoder 9 is volume and 10 is pan; on the delay page, 9 is SYNC.</td></tr>
-      <tr><td class="k"><span class="dot sound"></span>Encoder 5</td><td>Machine</td><td>Steps through EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, empty. The channel's parameters reset when the machine changes.</td></tr>
-      <tr><td class="k"><span class="dot sound"></span>Encoder 6</td><td>Kit</td><td>Steps through the saved and factory kits for the machine on the channel. An empty channel sees every kit.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Encoder 5</td><td>Machine</td><td>Steps through EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, empty. The channel's parameters reset when the machine changes. It skips DRUMS (take that from the menu); on a DRUMS channel it changes the selected pad's engine.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Encoder 6</td><td>Kit</td><td>Steps through the saved and factory kits for the machine on the channel. An empty channel sees every kit. On a DRUMS channel it selects the pad instead.</td></tr>
+      <tr><td class="k"><span class="dot edit"></span>Encoders 7, 8</td><td>Volume, pan</td><td>Of the channel shown, from any page. The MIX page comes up while you turn.</td></tr>
+      <tr><td class="k"><span class="dot edit"></span>Encoders 13, 14</td><td>Delay, reverb send</td><td>The same, for the two sends you reach for most.</td></tr>
+      <tr><td class="k"><span class="dot edit"></span>Encoder 15</td><td>Tone</td><td>The machine's main sound knob, with its page shown: SID filter (BASE), 303 CUT, 808 and EFM TONE, METAL COLR, FM IDX, FM4 FDBK, CHORD WAVE. On DRUMS, the selected pad's.</td></tr>
       <tr><td class="k"><span class="dot master"></span>Encoder 16</td><td>Master volume</td><td>0.5 dB a click, from any page. Shows the master page while you turn.</td></tr>
-      <tr><td class="k"><span class="dot nav"></span>Buttons 1–15</td><td>Show channel 1–15</td><td>Also leaves an effect page.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Buttons 1–15</td><td>Show channel 1–15</td><td>Also leaves an effect page. With top pad 5, 6 or bottom pad 5 held: mute, solo or copy onto that channel instead (see <a href="#perform">mutes</a>).</td></tr>
       <tr><td class="k"><span class="dot master"></span>Button 16</td><td>Panic</td><td>Releases every held note on every channel. Delay and reverb tails ring on.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Top pads 1–4</td><td>Delay, reverb, chorus, drive</td><td>Opens that master effect's page. The encoders then edit it.</td></tr>
-      <tr><td class="k"><span class="dot nav"></span>Top pad 8</td><td>Master page</td><td>Master volume, the <a href="#drums">drum map</a>, audio load and limiter.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Top pads 5, 6</td><td>Mute, solo</td><td>Hold, then press number buttons.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Top pad 7</td><td>Save</td><td>Hold for a second: saves over the set you loaded last, keeping its name.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Top pad 8</td><td>Master page</td><td>Master volume, the <a href="#drummap">drum map</a>, audio load and limiter.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Bottom pads 1–3</td><td>Machine pages 1–3</td><td>A pad past the machine's last page does nothing.</td></tr>
       <tr><td class="k"><span class="dot nav"></span>Bottom pad 4</td><td>MIX</td><td>The channel strip: sends, volume, pan.</td></tr>
-      <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Bottom pad 5</td><td>Copy</td><td>Hold, then press a number button: the channel shown is copied there.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Bottom pads 6, 7</td><td>Previous, next set</td><td>Loads the previous or next saved set, skipping empty slots.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received. On DRUMS, the selected pad.</td></tr>
     </tbody>
   </table></div>
   <p>Encoders are relative: turning never makes a value jump, even after the Octatrack has changed it.</p>
@@ -201,9 +211,9 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <thead><tr><th>Item</th><th>What you do there</th></tr></thead>
         <tbody>
           <tr><td class="k">SET SAVE</td><td>E1 slot 1–16, E2 letter position, E3 letter. K3 saves.</td></tr>
-          <tr><td class="k">SET LOAD</td><td>E1 slot. K3 loads all fifteen channels, the effects and the drum map. Slot 16 holds the DEMO set until you save over it.</td></tr>
+          <tr><td class="k">SET LOAD</td><td>E1 slot. K3 loads all fifteen channels, the effects and the drum map, and clears the mutes. Slot 16 holds the DEMO set until you save over it.</td></tr>
           <tr><td class="k">KIT SAVE</td><td>Saves the channel on screen. E1 slot 1–64, E2/E3 name, K3 saves.</td></tr>
-          <tr><td class="k">KIT LOAD</td><td>E1 walks the kits for this channel's machine. K3 loads.</td></tr>
+          <tr><td class="k">KIT LOAD</td><td>E1 walks the kits for this channel's machine. K3 loads. On a DRUMS channel it also lists the single 808, EFM and METAL kits, which load onto the selected pad.</td></tr>
           <tr><td class="k">MACHINE</td><td>E3 picks the machine for the channel on screen. K3 sets it.</td></tr>
           <tr><td class="k">FX</td><td>Jumps to the master delay page. E2 then moves through the effects.</td></tr>
           <tr><td class="k">PROJ SAVE</td><td>Everything into one file: E1 slot 1–8, E2/E3 name, K3 saves. See <a href="#project">projects</a>.</td></tr>
@@ -236,6 +246,9 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <dd class="pg">ENV</dd><dt>L1–L4</dt><dd>Operator levels</dd><dt>ATK DEC SUS REL</dt><dd>Envelope</dd></dl></div>
     <div class="machine"><h3>303</h3><p>Monophonic acid bass. With SLID above zero, overlapping notes slide.</p>
       <dl class="params"><dt>WAVE</dt><dd>SAW to SQR</dd><dt>CUT</dt><dd>Cutoff</dd><dt>RESO</dt><dd>Resonance</dd><dt>ENV</dt><dd>Envelope to cutoff</dd><dt>DEC</dt><dd>Envelope decay</dd><dt>ACC</dt><dd>Accent: velocity opens the filter</dd><dt>SLID</dt><dd>Slide time</dd><dt>VOL</dt><dd>Level</dd></dl></div>
+    <div class="machine"><h3>DRUMS</h3><p>A whole kit on one channel: notes 36–51 (the BeatStep Pro's drum pads) each play their own drum. Each pad is an 808, EFM or METAL drum with that machine's page, plus a pad page. See <a href="#drums">drums</a>.</p>
+      <dl class="params"><dd class="pg">808 / EFMD / METL</dd><dt>8 cells</dt><dd>The pad's engine, as on that machine</dd>
+        <dd class="pg">PAD</dd><dt>LEV</dt><dd>Pad level</dd><dt>PAN</dt><dd>Pad pan</dd><dt>VEL</dt><dd>How much velocity counts: 0 plays every hit full</dd><dt>CHOK</dt><dd>Choke group OFF, 1–3: a hit cuts the others in its group</dd><dt>DLY REV CHO DRV</dt><dd>The pad's own effect sends</dd></dl></div>
     <div class="machine"><h3>CHORD</h3><p>One note plays a chord on that root. Four chords can overlap. Note-off releases.</p>
       <dl class="params"><dt>TYPE</dt><dd>OCT, 5TH, MAJ, MIN, SUS, MA7, MI7, DOM</dd><dt>INV</dt><dd>Inversion</dd><dt>SPRD</dt><dd>Spread over octaves</dd><dt>WAVE</dt><dd>SIN, TRI, SAW, SQR</dd><dt>DET</dt><dd>Detune, up to 25 cents</dd><dt>ATK REL</dt><dd>Envelope</dd><dt>VOL</dt><dd>Level</dd></dl></div>
   </div>
@@ -285,7 +298,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   <div>
     <h2>Sets and kits</h2>
     <p>A <b>set</b> is a whole song's sound: all fifteen channels, their machines, parameters and mix, the master effects and the drum map. Only the master volume stays out. There are 16 set slots.</p>
-    <p>A <b>kit</b> is one channel: its machine, parameters and mix. There are 64 kit slots. Kit load and encoder 6 only offer kits for the machine already on the channel; an empty channel sees every kit and takes the kit's machine.</p>
+    <p>A <b>kit</b> is one channel: its machine, parameters and mix; for DRUMS all sixteen pads. There are 64 kit slots. Kit load and encoder 6 only offer kits for the machine already on the channel; an empty channel sees every kit and takes the kit's machine.</p>
     <h3>Factory kits</h3>
     <div class="scroll"><table>
       <thead><tr><th class="k">Slots</th><th>Machine</th><th>Kits</th></tr></thead>
@@ -303,10 +316,10 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <tbody>
         <tr><td class="n">1</td><td>SID saw lead with a slow pulse sweep and a little glide</td><td>BeatStep Pro sequencer 1 (channel 1)</td></tr>
         <tr><td class="n">2</td><td>303 bass, slides on</td><td>Sequencer 2 (channel 2)</td></tr>
-        <tr><td class="n">3–15</td><td>808: BD, SD, CH, OH, CP, RS, CB, LT, MT, HT, CY, PH, and a deep long BD</td><td>Drum pads 1–13 (channel 10)</td></tr>
+        <tr><td class="n">10</td><td>DRUMS: twelve 808s and four EFM drums, hats in one choke group, each pad panned and sent on its own</td><td>Drum pads 1–16 (channel 10)</td></tr>
       </tbody>
     </table></div>
-    <p>Its drum map is DRUM CH10, PAD1 CH3, and the delay is synced to a dotted eighth. Channels 1, 2 and 10 are the BeatStep Pro's factory channels, so a BeatStep Pro straight from the box plays it.</p>
+    <p>The other channels are free. The delay is synced to a dotted eighth. Channels 1, 2 and 10 are the BeatStep Pro's factory channels, so a BeatStep Pro straight from the box plays it, with no drum map.</p>
   </div>
   <div>
     <h3>Autosave</h3>
@@ -322,7 +335,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     </table></div>
     <p>Notes right behind a program change wait until the new sound is in, a few milliseconds, so the first beat of a new pattern already plays the new set. An empty slot changes nothing.</p>
     <h3 id="project">Projects: everything in one file</h3>
-    <p>A <b>project</b> holds all of it: the current sound with its master volume and drum map, all 16 sets and all 64 kits. There are 8 project slots, under PROJ SAVE and PROJ LOAD in the menu.</p>
+    <p>A <b>project</b> holds all of it: the current sound with its master volume, FOLW and drum map, all 16 sets and all 64 kits. There are 8 project slots, under PROJ SAVE and PROJ LOAD in the menu.</p>
     <p>Loading a project replaces the sets and kits on the card with the project's: a slot that was empty in the project becomes empty. Save a project of what you have first if you want to keep it. Loading writes to the card for a second or two, so do it with the transport stopped.</p>
     <p>Files live in <code>/drumbox/</code> on the card's boot partition: <code>state_a.bin</code>, <code>state_b.bin</code>, <code>set_01.bin</code>…, <code>kit_01.bin</code>… and <code>proj_01.bin</code>…. Copy a <code>proj_</code> file to keep or share a whole setup, or the folder to back up everything.</p>
   </div>
@@ -330,7 +343,36 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
 
 <section id="drums"><div class="wrap">
   <h2>Drums from the BeatStep Pro</h2>
-  <p>The BeatStep Pro's drum sequencer sends every pad on one MIDI channel, a different note for each pad. The <b>drum map</b> spreads those pads over the drumbox channels: each pad plays its own channel, with that channel's machine, kit, mix and pan. Sequencers 1 and 2 play other machines on their own channels at the same time.</p>
+  <p>The BeatStep Pro's drum sequencer sends every pad on one MIDI channel, a different note for each pad. There are two ways to play a kit from it:</p>
+  <ul>
+    <li><b>DRUMS</b>, one channel for the whole kit. Put the DRUMS machine on the drum sequencer's channel (10 out of the box) and every pad plays its own drum. This is the easy one.</li>
+    <li>The <b>drum map</b>, a channel per pad. Each pad plays its own drumbox channel, so the Octatrack can play the same drums, one track each.</li>
+  </ul>
+  <figure class="shot" style="margin:0 0 16px">
+    <div class="devbox">{{KIT}}</div>
+    <figcaption>The DEMO set's DRUMS kit. Pad 1 is the bottom-left pad.</figcaption>
+  </figure>
+  <div class="two">
+    <div>
+      <h3>A DRUMS channel</h3>
+      <ol class="steps">
+        <li>Show channel 10 (number button 10) and pick DRUMS in the MACHINE menu. It starts with the kit above.</li>
+        <li><b>Pick a pad:</b> with the sequencer stopped, hit it (FOLW on the master page), or turn encoder 6. The header shows it, for example <i>CH10 P4 HAT</i>.</li>
+        <li><b>Page 1</b> (bottom pad 1) is the pad's drum: the 808, EFM or METAL page. Encoder 5 changes the engine.</li>
+        <li><b>Page 2</b> (bottom pad 2) is the pad page: LEV, PAN, VEL, CHOK, and the pad's own DLY, REV, CHO and DRV sends.</li>
+        <li><b>MIX</b> (bottom pad 4) is the whole kit: its volume and pan, and sends added on top of every pad's own.</li>
+        <li>To put a factory or saved drum on the selected pad, use KIT LOAD: on a DRUMS channel it lists the single 808, EFM and METAL kits too. KIT SAVE saves all sixteen pads as one kit.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Choke groups</h3>
+      <p>Pads with the same CHOK group cut each other off: in the DEMO kit the closed, open and pedal hats are in group 1, so a closed hat stops a ringing open one. The cut is a 5 ms fade, not a click.</p>
+      <h3>Velocity</h3>
+      <p>VEL 127 lets a soft pad hit play softly. VEL 0 plays every hit at full strength, which helps when the sequencer sends mixed velocities you don't want.</p>
+      <p>Several channels can hold DRUMS, each with its own kit.</p>
+    </div>
+  </div>
+  <h3 id="drummap" style="margin-top:22px">The drum map: a channel per pad</h3>
   <figure class="shot" style="margin:0 0 16px">
     <div class="devbox">{{DRUMS}}</div>
     <figcaption>Drum mode with PAD1 at channel 1. Pad 1 is the bottom-left pad. Pad 16 has no channel to play.</figcaption>
@@ -346,14 +388,13 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <li>Save a set: DRUM and PAD1 are saved with it.</li>
         <li>To tweak a drum, stop the sequencer, hit its pad and turn the encoders (FOLW, encoder 4).</li>
       </ol>
-      <p>Or load the <a href="#demo">DEMO set</a> from set slot 16: it is already set up for a BeatStep Pro at its factory channels.</p>
       <p>On the norns, E2 goes to the MASTER page, K2/K3 pick the cell and E3 turns it.</p>
       <div class="scroll"><table class="stack">
         <thead><tr><th>Cell</th><th>Values</th><th>Does</th></tr></thead>
         <tbody>
           <tr><td class="k">DRUM</td><td>OFF, CH1–CH15</td><td>The channel whose notes are spread over the pads. Off until you set it or load a set that has it.</td></tr>
           <tr><td class="k">PAD1</td><td>CH1–CH15</td><td>The channel pad 1 plays. Pad 2 plays the next one, and so on up to channel 15.</td></tr>
-          <tr><td class="k">FOLW</td><td>OFF, STOP, ON</td><td>Hitting a drum pad shows its channel, ready for the encoders. STOP (the default) does it only while the clock is stopped, so a running pattern doesn't make the screen jump. ON always, OFF never. An open effect page stays put. Kept at power-up; sets leave it alone.</td></tr>
+          <tr><td class="k">FOLW</td><td>OFF, STOP, ON</td><td>Hitting a drum pad shows its channel (and on DRUMS, selects the pad), ready for the encoders. STOP (the default) does it only while the clock is stopped, so a running pattern doesn't make the screen jump. ON always, OFF never. An open effect page stays put. Kept at power-up; sets leave it alone.</td></tr>
         </tbody>
       </table></div>
       <h3>Shared or separate drums</h3>
@@ -380,6 +421,28 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <div class="note"><p><b>A suggested split.</b> Octatrack tracks on channels 1–8. Drum pads with PAD1 at CH1 share that kit, or PAD1 at CH5 for a second kit. Sequencer 1 on channel 9 plays 303 or SID, sequencer 2 on channel 10 plays CHORD or FM4. Make sure the drum pads and sequencers don't land on the same channels.</p></div>
       <p>The menu names in MIDI Control Center differ between versions. Look for the sequencer and drum channel settings in the device settings, and the pad notes in the drum section.</p>
     </div>
+  </div>
+</div></section>
+
+<section id="perform"><div class="wrap two">
+  <div>
+    <h2>Mutes, solo, copy and sets</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>To</th><th>Do</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Mute</td><td>Hold top pad 5, press number buttons. Press again to unmute.</td></tr>
+        <tr><td class="k">Solo</td><td>Hold top pad 6, press number buttons. With any solo on, only soloed channels play.</td></tr>
+        <tr><td class="k">Copy a channel</td><td>Show the channel to copy, hold bottom pad 5, press the target's number button. The machine, its parameters (all pads on DRUMS) and the strip go across, and the screen shows the copy.</td></tr>
+        <tr><td class="k">Save the set</td><td>Hold top pad 7 for a second. It saves over the set loaded (or saved) last, with its name. Nothing loaded yet: NO SET LOADED.</td></tr>
+        <tr><td class="k">Next or previous set</td><td>Bottom pad 7 or 6. Empty slots are skipped; slot 16 counts while it holds the DEMO. The set's name shows for a moment.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div>
+    <h3>How mutes behave</h3>
+    <p>A muted channel keeps running silently, so it comes back in the middle of a note. Its delay and reverb tails ring out instead of stopping.</p>
+    <p>Mutes and solos are for the song playing now: sets and projects don't save them, and loading a set clears them.</p>
+    <p>The BeatStep Pro redraws its own pad lights, so they can't show mutes. The strip along the bottom of the screen does, on every page.</p>
   </div>
 </div></section>
 
@@ -420,13 +483,14 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <thead><tr><th>Message</th><th>Channel</th><th>Does</th></tr></thead>
     <tbody>
       <tr><td class="k">Note on / off</td><td class="n">1–15</td><td>Plays the machine. Velocity scales the level. Drums: the note is pitch around 60.</td></tr>
+      <tr><td class="k">Notes 36–51</td><td class="n">a DRUMS channel</td><td>Pad N is note 35 + N. Other notes are ignored.</td></tr>
       <tr><td class="k">Notes 36–51</td><td class="n">DRUM</td><td>With the drum map on: pad N plays channel PAD1 + N − 1 at note 60. Other notes on that channel are dropped.</td></tr>
       <tr><td class="k">CC 16–39</td><td class="n">1–15</td><td>Machine parameter, index = CC − 16. Brings that channel and page to the screen.</td></tr>
       <tr><td class="k">CC 120, CC 123</td><td class="n">any</td><td>Releases every held note.</td></tr>
       <tr><td class="k">Program change</td><td class="n">1–15</td><td>Loads kit N+1 on that channel.</td></tr>
       <tr><td class="k">Program change</td><td class="n">16</td><td>Loads set N+1.</td></tr>
-      <tr><td class="k">CC 1–6, 9–12, 16</td><td class="n">16</td><td>BeatStep Pro encoders, relative (64 is no change).</td></tr>
-      <tr><td class="k">Notes 36–39, 43–47, 51–67</td><td class="n">16</td><td>BeatStep Pro pads and buttons, as on the picture above.</td></tr>
+      <tr><td class="k">CC 1–16</td><td class="n">16</td><td>BeatStep Pro encoders, relative (64 is no change).</td></tr>
+      <tr><td class="k">Notes 36–51, 52–67</td><td class="n">16</td><td>BeatStep Pro pads and buttons, as on the picture above.</td></tr>
       <tr><td class="k">Clock, start, stop, continue, song position</td><td class="n">—</td><td>Passed to the other USB devices. The clock's tempo drives delay SYNC.</td></tr>
       <tr><td class="k">Pitch bend, aftertouch</td><td class="n">—</td><td>Ignored.</td></tr>
     </tbody>
@@ -443,10 +507,8 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
       <tbody>
         <tr><td class="k">All 16 encoders</td><td>Control (CC), channel 16, Relative #1. Encoder N sends CC N.</td></tr>
         <tr><td class="k">Number buttons 1–16</td><td>Note, channel 16, Gate. E2 to G3 (notes 52–67).</td></tr>
-        <tr><td class="k">Top pads 1–4</td><td>Note, channel 16, Gate. C1, C#1, D1, D#1 (36–39).</td></tr>
-        <tr><td class="k">Top pad 8</td><td>Note, channel 16, Gate. G1 (43).</td></tr>
-        <tr><td class="k">Bottom pads 1–4</td><td>Note, channel 16, Gate. G#1, A1, A#1, B1 (44–47).</td></tr>
-        <tr><td class="k">Bottom pad 8</td><td>Note, channel 16, Gate. D#2 (51).</td></tr>
+        <tr><td class="k">Top pads 1–8</td><td>Note, channel 16, Gate. C1 to G1 (36–43).</td></tr>
+        <tr><td class="k">Bottom pads 1–8</td><td>Note, channel 16, Gate. G#1 to D#2 (44–51).</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -456,6 +518,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
     <p>Click the pad's place in the MCC picture rather than going by its number: the BeatStep Pro numbers its pads from the bottom row.</p>
     <p>If an encoder turns the wrong way or jumps, it is set to a different relative mode. Use Relative #1.</p>
     <p>Pad lights do not follow the drumbox. The screen is the feedback.</p>
+    <p>Mute, solo and copy need the pad to send a note-off when you let go: set those pads to Gate, not Toggle.</p>
   </div>
 </div></section>
 
@@ -472,7 +535,9 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
         <tr><td>Stuck notes</td><td>Number button 16 (panic).</td></tr>
         <tr><td>NO SD on the screen</td><td>The card did not mount. Sound works; saving does not.</td></tr>
         <tr><td>BeatStep Pro drum pads play nothing</td><td>DRUM on the master page must match the drum sequencer's channel. The pads must send notes 36–51. The channel the pad maps to needs a machine; pads past channel 15 are silent.</td></tr>
-        <tr><td>Drum pads all play one sound at different pitches</td><td>The drum map is OFF. Set DRUM on the master page to the drum sequencer's channel.</td></tr>
+        <tr><td>Drum pads all play one sound at different pitches</td><td>The channel holds a single drum machine. Put DRUMS on it, or turn on the drum map.</td></tr>
+        <tr><td>A number button mutes instead of showing the channel</td><td>Top pad 5 is still held, or set to Toggle in MIDI Control Center. Set it to Gate.</td></tr>
+        <tr><td>A channel is silent and its strip cell is an outline</td><td>It is muted, or another channel is soloed. Hold top pad 5 (or 6) and press its number button.</td></tr>
         <tr><td>Delay does not follow the tempo</td><td>No clock is coming in (no BPM on the delay page), or SYNC is OFF.</td></tr>
       </tbody>
     </table></div>

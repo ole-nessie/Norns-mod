@@ -1,5 +1,6 @@
 // Offline checks for the portable core. Run with `ctest --test-dir build`
 // or `./build/core_tests`. No hardware, no audio device, no MIDI ports.
+#include <initializer_list>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +11,9 @@
 #include "preset.h"
 #include "storage.h"
 #include "synth.h"
+#include "ui/canvas.h"
 #include "ui/console.h"
+#include "ui/param_page.h"
 
 namespace {
 
@@ -95,7 +98,9 @@ void testController() {
     r.send(0x90 | kCtl, 37, 100);
     expect(s.editingFx() && s.fxPage() == 1, "top pad 2 opens reverb");
     r.send(0x90 | kCtl, 40, 100);
-    expect(s.fxPage() == 1, "top pad 5 does nothing");
+    expect(s.fxPage() == 1 && s.held(kHoldMute), "top pad 5 holds MUTE and leaves the page alone");
+    r.send(0x80 | kCtl, 40, 0);
+    expect(!s.held(kHoldMute), "releasing top pad 5 ends the hold");
     r.send(0x90 | kCtl, 43, 100);
     expect(s.editingFx() && s.fxPage() == kFxMasterPage, "top pad 8 opens master");
 
@@ -225,6 +230,7 @@ public:
         return true;
     }
     int writes = 0;
+    bool has(const char* name) { return find(name) != nullptr; }
 
 private:
     struct File {
@@ -665,6 +671,323 @@ void testDrumFollow() {
     expect(s.focusedChannel() == 0, "follow: OFF never moves the screen");
 }
 
+// Sum of |sample| over `blocks` blocks of 256 frames.
+float energy(Rig& r, int blocks) {
+    float sum = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+        r.pump(256);
+        for (int i = 0; i < 2 * 256; ++i) sum += r.frames[i] < 0 ? -r.frames[i] : r.frames[i];
+    }
+    return sum;
+}
+
+float sumAbs(const float* x, int n) {
+    float sum = 0.0f;
+    for (int i = 0; i < n; ++i) sum += x[i] < 0 ? -x[i] : x[i];
+    return sum;
+}
+
+// DRUMS: one channel, sixteen pads, each with its own engine, level, pan,
+// velocity, choke group and sends.
+void testDrums() {
+    static MachinePool pool;
+    pool.prepare(48000.0f);
+    DrumKitVoice& kit = *static_cast<DrumKitVoice*>(pool.voice(0, kMachineDrums));
+    expect(kit.paramCount() == 16 && !strcmp(kit.pageName(1), "PAD"), "drums: an engine page and a pad page");
+    DrumPad pad;
+    kit.getPad(0, pad);
+    expect(pad.engine == 0 && pad.values[0] == 8, "drums: pad 1 starts as the 808 BD");
+    kit.getPad(13, pad);
+    expect(pad.engine == 1, "drums: pads 13-16 start as EFM drums");
+    char buf[8];
+    expect(!strcmp(kit.name(), "P1 BD"), "drums: the header names the pad");
+    kit.select(1);
+    expect(!strcmp(kit.name(), "P2 SD") && kit.value(0) == 27, "drums: selecting shows that pad");
+    expect(!strcmp(kit.formatValue(8 + kPadChoke, 2, buf), "2") && !strcmp(kit.formatValue(8 + kPadPan, 64, buf), "C"),
+           "drums: pad page values read as text");
+
+    // Per-pad sends: only the pad with a delay send feeds the delay.
+    static float dryL[256], dryR[256], d[256], rv[256], c[256], x[256], scratch[256];
+    auto render = [&](int frames) {
+        for (float* b : {dryL, dryR, d, rv, c, x}) memset(b, 0, sizeof(float) * 256);
+        const float kitSends[4] = {0, 0, 0, 0};
+        kit.renderMix({dryL, dryR, {d, rv, c, x}, scratch}, frames, 1.0f, 1.0f, 1.0f, kitSends);
+    };
+    kit.setPadValue(1, 8 + kPadDly, 127);
+    kit.noteOn(37, 1.0f);  // pad 2, snare, delay send
+    render(256);
+    expect(sumAbs(dryL, 256) > 0.1f && sumAbs(d, 256) > 0.1f && sumAbs(rv, 256) == 0.0f,
+           "drums: pad 2 feeds the delay only");
+    for (int i = 0; i < 400; ++i) render(256);  // let it die
+    kit.noteOn(36, 1.0f);  // pad 1, kick, no sends
+    render(256);
+    expect(sumAbs(dryL, 256) > 0.1f && sumAbs(d, 256) == 0.0f, "drums: pad 1 has no delay");
+    for (int i = 0; i < 40; ++i) render(256);
+
+    // Pan: a hard-left pad is silent on the right.
+    kit.setPadValue(0, 8 + kPadPan, 0);
+    kit.noteOn(36, 1.0f);
+    render(256);
+    expect(sumAbs(dryL, 256) > 0.1f && sumAbs(dryR, 256) < 0.001f, "drums: pad pan");
+    kit.setPadValue(0, 8 + kPadPan, 64);
+    for (int i = 0; i < 40; ++i) render(256);
+
+    // Choke: the closed hat (pad 3) cuts the open hat (pad 4) within ~5 ms.
+    for (int p = 0; p < kDrumPads; ++p) kit.setPadValue(p, 8 + kPadLev, p == 3 ? 127 : 0);
+    kit.noteOn(39, 1.0f);
+    render(256);
+    render(256);
+    expect(sumAbs(dryL, 256) > 0.01f, "drums: the open hat rings on");
+    kit.noteOn(38, 1.0f);
+    render(256);
+    render(256);
+    expect(sumAbs(dryL, 256) == 0.0f, "drums: the closed hat chokes it");
+    kit.setPadValue(3, 8 + kPadChoke, 0);
+    kit.noteOn(39, 1.0f);
+    render(256);
+    kit.noteOn(38, 1.0f);
+    render(256);
+    render(256);
+    expect(sumAbs(dryL, 256) > 0.01f, "drums: without a choke group it rings on");
+    for (int i = 0; i < 80; ++i) render(256);
+
+    // Velocity: VEL 0 plays a soft hit as loud as a hard one.
+    kit.setPadValue(3, 8 + kPadVel, 0);
+    kit.noteOn(39, 1.0f);
+    render(256);
+    const float hard = sumAbs(dryL, 256);
+    for (int i = 0; i < 120; ++i) render(256);
+    kit.noteOn(39, 0.2f);
+    render(256);
+    expect(sumAbs(dryL, 256) > hard * 0.9f, "drums: VEL 0 ignores velocity");
+    for (int i = 0; i < 120; ++i) render(256);
+    kit.setPadValue(3, 8 + kPadVel, 127);
+    kit.noteOn(39, 0.2f);
+    render(256);
+    expect(sumAbs(dryL, 256) < hard * 0.5f, "drums: VEL 127 follows velocity");
+
+    // Engine change resets that pad's engine page.
+    kit.setEngine(5, 2);
+    kit.getPad(5, pad);
+    expect(pad.engine == 2 && pad.values[0] == 64, "drums: METAL engine with its defaults");
+    expect(drumEngineOf(kMachine808) == 0 && drumEngineMachine(2) == kMachineMetal, "drums: engine and machine map");
+}
+
+// The synth side of DRUMS: notes, FOLW, encoders 5 and 6, saving and loading.
+void testDrumsChannel() {
+    static Rig r;
+    Synth& s = r.synth;
+    s.perform({SynthOp::SetMachine, 9, static_cast<int8_t>(kMachineDrums), 0});
+    s.perform({SynthOp::FocusChannel, 9, 0, 0});
+    expect(s.voicePages(9) == 2, "drums channel: two pages, then MIX");
+    r.send(0x99, 38, 100);  // pad 3
+    const DrumKitVoice* kit = s.drumsOn(9);
+    expect(kit && kit->padActive(2) && kit->selected() == 2, "drums channel: a hit plays and selects its pad (FOLW STOP)");
+    s.setPlaying(true);
+    r.send(0x99, 36, 100);
+    expect(kit->selected() == 2, "drums channel: playing, the selection stays");
+    s.setPlaying(false);
+
+    r.send(0xB0 | kCtl, 6, 66);  // encoder 6 +2
+    expect(kit->selected() == 4 && s.view(9).value(0) == 82, "drums channel: encoder 6 walks the pads");
+    r.send(0xB0 | kCtl, 5, 65);  // encoder 5: next engine
+    DrumPad pad;
+    kit->getPad(4, pad);
+    expect(pad.engine == 1 && s.machineOnChannel(9) == kMachineDrums, "drums channel: encoder 5 changes the pad's engine");
+    r.send(0xB0 | kCtl, 1, 70);  // encoder 1: engine page, first cell
+    kit->getPad(4, pad);
+    expect(pad.values[0] == s.view(9).value(0), "drums channel: encoders edit the selected pad");
+    r.send(0x90 | kCtl, 45, 100);  // bottom pad 2: pad page
+    r.send(0xB0 | kCtl, 9, 74);    // encoder 9: DLY +10
+    kit->getPad(4, pad);
+    expect(s.focusedPage() == 1 && pad.pad[kPadDly] == 10, "drums channel: the pad page holds its sends");
+
+    // Other channels' encoder 5 walks past DRUMS.
+    s.perform({SynthOp::SetMachine, 3, static_cast<int8_t>(kMachineChord), 0});
+    s.perform({SynthOp::FocusChannel, 3, 0, 0});
+    r.send(0xB0 | kCtl, 5, 65);
+    expect(s.machineOnChannel(3) == kMachineNone, "encoder 5: from CHORD past DRUMS to empty");
+
+    // Capture, encode, decode and load onto another channel.
+    KitData captured;
+    s.capture(9, captured);
+    expect(machineKind(captured.machine) == kMachineDrums && captured.pads[4].pad[kPadDly] == 10, "drums: capture takes the pads");
+    uint8_t file[kPresetBytes];
+    KitData back;
+    uint32_t seq = 0;
+    const int n = encodeKit(captured, 1, file, kPresetBytes);
+    expect(decodeKit(file, n, back, seq) && !memcmp(&back.pads, &captured.pads, sizeof back.pads), "drums: a kit file keeps the pads");
+    SetData set;
+    fullSidSet(set);
+    set.channels[9] = captured;
+    set.channels[12] = captured;
+    set.channels[12].pads[0].values[2] = 3;
+    SetData setBack;
+    const int sn = encodeSet(set, 1, file, kPresetBytes);
+    expect(decodeSet(file, sn, setBack, seq) && setBack.channels[12].pads[0].values[2] == 3 &&
+               setBack.channels[9].pads[4].pad[kPadDly] == 10 && setBack.channels[0].values[0] == set.channels[0].values[0],
+           "drums: a set keeps the pads of each DRUMS channel");
+    expect(!decodeSet(file, sn - 1, setBack, seq), "drums: a cut set is refused");
+
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    disk.write("set_03.bin", file, sn);
+    console.loadStartup();
+    r.queue.push({0xC0 | kCtl, 2, 0});
+    r.pump();
+    console.servicePrograms();
+    for (int i = 0; i < 8; ++i) r.pump(256);
+    const DrumKitVoice* k12 = s.drumsOn(12);
+    DrumPad p0;
+    if (k12) k12->getPad(0, p0);
+    expect(k12 && p0.values[2] == 3, "drums: loading a set brings its pads");
+}
+
+// Mutes and solos: hold top pad 5 or 6 and press number buttons.
+void testMutes() {
+    static Rig r;
+    Synth& s = r.synth;
+    s.perform({SynthOp::SetMachine, 2, static_cast<int8_t>(kMachine808), 0});
+    energy(r, 400);  // let the DC blocker settle
+    auto hits = [&]() {
+        float sum = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            r.send(0x92, 60, 120);
+            sum += energy(r, 20);
+        }
+        return sum;
+    };
+    const float open = hits();
+    expect(open > 1.0f, "mutes: channel 3 plays");
+    r.send(0x90 | kCtl, 40, 100);   // hold MUTE
+    r.send(0x90 | kCtl, 54, 100);   // number button 3
+    r.send(0x80 | kCtl, 40, 0);
+    expect(s.muted(2) && !s.audible(2) && s.focusedChannel() != 2, "mutes: MUTE + button 3 mutes it, without selecting");
+    expect(hits() < open * 0.01f, "mutes: a muted channel is silent");
+    const uint32_t before = s.triggerCount(2);
+    r.send(0x92, 60, 120);
+    expect(s.triggerCount(2) == before + 1, "mutes: a muted channel still counts its hits");
+    r.send(0x90 | kCtl, 41, 100);   // hold SOLO
+    r.send(0x90 | kCtl, 53, 100);   // button 2
+    r.send(0x80 | kCtl, 41, 0);
+    expect(s.soloed(1) && !s.audible(0) && s.audible(1) && !s.audible(2), "mutes: solo silences the rest");
+    r.send(0x90 | kCtl, 41, 100);
+    r.send(0x90 | kCtl, 53, 100);
+    r.send(0x80 | kCtl, 41, 0);
+    r.send(0x90 | kCtl, 40, 100);
+    r.send(0x90 | kCtl, 54, 100);
+    r.send(0x80 | kCtl, 40, 0);
+    expect(s.audible(0) && s.audible(2) && hits() > open * 0.5f, "mutes: pressed again, all back");
+    r.send(0x90 | kCtl, 40, 100);
+    r.send(0x90 | kCtl, 52, 100);
+    r.send(0x80 | kCtl, 40, 0);
+    s.perform({SynthOp::ClearMutes, 0, 0, 0});
+    expect(s.audible(0), "mutes: a set load clears them");
+
+    // The strip on the screen: muted channel 1 is an outline.
+    PageState page;
+    page.midiChannel = 1;
+    page.voice = s.voiceOnChannel(1);
+    page.loaded = 0x7;
+    page.silent = 0x1;
+    page.flashing = 0x4;
+    Canvas canvas;
+    drawParamPage(canvas, page);
+    expect(canvas.at(4 + 1, 61) == 0 && canvas.at(4 + 1, 60) > 0, "strip: a muted channel is hollow");
+    expect(canvas.at(4 + 16 + 1, 61) == 15, "strip: a channel that played lights up");
+}
+
+// Encoders 7, 8, 13, 14 and 15, and COPY.
+void testIdleControls() {
+    static Rig r;
+    Synth& s = r.synth;
+    r.send(0x90 | kCtl, 53, 100);  // channel 2, SID
+    r.send(0xB0 | kCtl, 7, 60);    // VOL -4
+    expect(s.mixValue(1, 0) == 123 && s.focusedPage() == s.voicePages(1) && s.focusedSlot() == 4,
+           "encoder 7: volume, shown on MIX");
+    r.send(0xB0 | kCtl, 8, 54);    // PAN -10
+    expect(s.mixValue(1, kMixPan) == kPanCenter - 10, "encoder 8: pan");
+    r.send(0xB0 | kCtl, 13, 69);
+    r.send(0xB0 | kCtl, 14, 67);
+    expect(s.mixValue(1, 1) == 5 && s.mixValue(1, 2) == 3, "encoders 13 and 14: delay and reverb sends");
+    r.send(0x90 | kCtl, 37, 100);  // reverb page
+    r.send(0xB0 | kCtl, 15, 74);   // TONE +10
+    expect(!s.editingFx() && s.view(1).value(16) == 10 && s.focusedPage() == 2, "encoder 15: the SID's filter, its page shown");
+
+    r.send(0x90 | kCtl, 48, 100);  // hold COPY
+    r.send(0x90 | kCtl, 56, 100);  // button 5
+    r.send(0x80 | kCtl, 48, 0);
+    expect(s.machineOnChannel(4) == kMachineSid && s.view(4).value(16) == 10 && s.mixValue(4, kMixPan) == kPanCenter - 10 &&
+               s.focusedChannel() == 4,
+           "COPY: channel 2 onto 5, then shows it");
+}
+
+// SAVE (hold top pad 7) and SET back/next (bottom pads 6 and 7).
+void testSetPads() {
+    static Rig r;
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    Synth& s = r.synth;
+    uint8_t buf[kPresetBytes];
+    SetData set;
+    fullSidSet(set);
+    memcpy(set.name, "ONE", 4);
+    disk.write("set_02.bin", buf, encodeSet(set, 1, buf, kPresetBytes));
+    memcpy(set.name, "TWO", 4);
+    set.channels[0].values[0] = 99;
+    disk.write("set_05.bin", buf, encodeSet(set, 1, buf, kPresetBytes));
+    console.loadStartup();
+
+    r.send(0x90 | kCtl, 42, 100);  // hold SAVE with no set loaded
+    console.tick(10);
+    console.tick(1200);
+    r.send(0x80 | kCtl, 42, 0);
+    console.tick(1300);
+    expect(!disk.has("set_01.bin"), "SAVE: nothing loaded, nothing saved");
+    console.tick(5000);
+
+    r.send(0x90 | kCtl, 50, 100);  // SET next: slot 2
+    console.servicePrograms();
+    for (int i = 0; i < 4; ++i) r.pump(256);
+    console.tick(6000);
+    expect(s.view(0).value(0) == 10 && console.open(),
+           "SET next: from nothing to the first saved set, with a notice");
+    console.tick(8000);
+    expect(!console.open(), "SET next: the notice goes back to play");
+    r.send(0x90 | kCtl, 50, 100);  // slot 5
+    console.servicePrograms();
+    for (int i = 0; i < 4; ++i) r.pump(256);
+    expect(s.view(0).value(0) == 99, "SET next: skips empty slots");
+    r.send(0x90 | kCtl, 50, 100);  // slot 16, the demo
+    console.servicePrograms();
+    for (int i = 0; i < 4; ++i) r.pump(256);
+    expect(s.machineOnChannel(9) == kMachineDrums, "SET next: the demo counts");
+    r.send(0x90 | kCtl, 49, 100);  // back to 5
+    console.servicePrograms();
+    for (int i = 0; i < 4; ++i) r.pump(256);
+    expect(s.view(0).value(0) == 99, "SET back");
+    console.tick(9000);
+    console.tick(11000);
+
+    s.perform({SynthOp::SetParam, 0, 0, 42});
+    r.send(0x90 | kCtl, 42, 100);  // hold SAVE
+    console.tick(12000);
+    console.tick(12500);
+    SetData saved;
+    uint32_t seq = 0;
+    int len = 0;
+    disk.read("set_05.bin", buf, kPresetBytes, &len);
+    decodeSet(buf, len, saved, seq);
+    expect(saved.channels[0].values[0] == 99, "SAVE: not before a second");
+    console.tick(13100);
+    r.send(0x80 | kCtl, 42, 0);
+    disk.read("set_05.bin", buf, kPresetBytes, &len);
+    decodeSet(buf, len, saved, seq);
+    expect(saved.channels[0].values[0] == 42 && !memcmp(saved.name, "TWO", 4), "SAVE: held a second, over set 5, name kept");
+}
+
 // K2/K3 on the delay page reach SYNC, the fifth cell, and wrap from it to TIME.
 void testFxSlots() {
     static Rig r;
@@ -681,10 +1004,11 @@ void testDemoSet() {
     SetData demo;
     expect(factorySet(kDemoSetSlot, demo) && !factorySet(1, demo) == true, "demo: only slot 16 is built in");
     factorySet(kDemoSetSlot, demo);
-    bool drums = true;
-    for (int ch = 2; ch < kChannels; ++ch) drums &= machineKind(demo.channels[ch].machine) == kMachine808;
-    expect(machineKind(demo.channels[0].machine) == kMachineSid && machineKind(demo.channels[1].machine) == kMachine303 && drums,
-           "demo: SID on 1, 303 on 2, 808 on 3-15");
+    bool rest = true;
+    for (int ch = 2; ch < kChannels; ++ch) rest &= ch == 9 || !demo.channels[ch].machine[0];
+    expect(machineKind(demo.channels[0].machine) == kMachineSid && machineKind(demo.channels[1].machine) == kMachine303 &&
+               machineKind(demo.channels[9].machine) == kMachineDrums && rest,
+           "demo: SID on 1, 303 on 2, DRUMS on 10, the rest free");
     uint8_t buf[kPresetBytes];
     SetData back;
     uint32_t seq = 0;
@@ -701,12 +1025,16 @@ void testDemoSet() {
     console.servicePrograms();
     for (int i = 0; i < 8; ++i) r.pump(256);
     expect(s.machineOnChannel(0) == kMachineSid && s.machineOnChannel(1) == kMachine303 &&
-               s.machineOnChannel(14) == kMachine808,
+               s.machineOnChannel(9) == kMachineDrums && s.machineOnChannel(14) == kMachineNone,
            "demo: program change loads it");
-    expect(s.fxValue(kFxDrumIn) == 10 && s.fxValue(kFxDrumStart) == 2, "demo: drum map is channel 10 onto 3");
+    expect(s.fxValue(kFxDrumIn) == 0, "demo: no drum map needed");
+    const DrumKitVoice* kit = s.drumsOn(9);
+    DrumPad oh;
+    kit->getPad(3, oh);
+    expect(oh.pad[kPadChoke] == 1 && oh.pad[kPadRev] == 10, "demo: the kit's pads came with it");
     r.send(0x99, 36, 100);  // BeatStep Pro drum pad 1, channel 10
     r.send(0x99, 48, 100);  // pad 13
-    expect(s.view(2).triggerCount() == 1 && s.view(14).triggerCount() == 1, "demo: pads 1 and 13 play channels 3 and 15");
+    expect(s.view(9).triggerCount() == 2 && kit->padActive(0) && kit->padActive(12), "demo: pads 1 and 13 play the kit");
 
     // A set saved into slot 16 replaces the demo.
     SetData mine;
@@ -817,6 +1145,11 @@ int main() {
     testDrumFollow();
     testFxSlots();
     testDemoSet();
+    testDrums();
+    testDrumsChannel();
+    testMutes();
+    testIdleControls();
+    testSetPads();
     testProject();
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

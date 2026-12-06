@@ -62,6 +62,19 @@ void Synth::stepMachine(int delta) {
     const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
     __atomic_store_n(&editingFx_, 0, __ATOMIC_RELAXED);
     const uint8_t kind = __atomic_load_n(&kind_[ch], __ATOMIC_RELAXED);
+    if (kind == kMachineDrums) {
+        // On a DRUMS channel encoder 5 picks the selected pad's engine.
+        DrumKitVoice* kit = drums(ch);
+        const int pad = kit->selected();
+        DrumPad data;
+        kit->getPad(pad, data);
+        int engine = (data.engine + (delta > 0 ? 1 : kDrumEngines - 1)) % kDrumEngines;
+        kit->setEngine(pad, engine);
+        refreshDrumView(ch);
+        bumpKitLabel(ch);
+        markEdited();
+        return;
+    }
     int index = 0;
     for (int i = 0; i < kCount; ++i) {
         if (kChoices[i] == kind) index = i;
@@ -72,6 +85,7 @@ void Synth::stepMachine(int delta) {
         index += dir;
         if (index < 0) index = kCount - 1;
         if (index >= kCount) index = 0;
+        if (kChoices[index] == kMachineDrums) --n;  // skipped: see kMachineChoices
     }
     installMachine(ch, kChoices[index]);
     bumpKitLabel(ch);
@@ -155,7 +169,9 @@ void Synth::installMachine(int midiChannel, uint8_t kind) {
     if (__atomic_load_n(&kind_[midiChannel], __ATOMIC_RELAXED) == kind) return;
     Voice* voice = pool_->voice(midiChannel, kind);
     if (kind != kMachineNone && !voice) return;
-    if (voice) {
+    if (kind == kMachineDrums) {
+        static_cast<DrumKitVoice*>(voice)->reset();
+    } else if (voice) {
         const int count = voice->paramCount();
         for (int i = 0; i < count; ++i) {
             const uint8_t initial = voice->params()[i].initial;
@@ -168,7 +184,176 @@ void Synth::installMachine(int midiChannel, uint8_t kind) {
     __atomic_store_n(&views_[midiChannel].page_, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&views_[midiChannel].lastTouched_, -1, __ATOMIC_RELAXED);
     lastNote_[midiChannel] = 60;
+    if (kind == kMachineDrums) refreshDrumView(midiChannel);
     markEdited();
+}
+
+DrumKitVoice* Synth::drums(int midiChannel) {
+    if (midiChannel < 0 || midiChannel >= kChannels || kind_[midiChannel] != kMachineDrums) return nullptr;
+    return static_cast<DrumKitVoice*>(voices_[midiChannel]);
+}
+
+const DrumKitVoice* Synth::drumsOn(int midiChannel) const {
+    if (midiChannel < 0 || midiChannel >= kChannels) return nullptr;
+    if (machineOnChannel(midiChannel) != kMachineDrums) return nullptr;
+    return static_cast<const DrumKitVoice*>(voiceOnChannel(midiChannel));
+}
+
+void Synth::refreshDrumView(int midiChannel) {
+    DrumKitVoice* kit = drums(midiChannel);
+    if (!kit) return;
+    for (int i = 0; i < DrumKitVoice::kParamCount; ++i) {
+        __atomic_store_n(&views_[midiChannel].values_[i], kit->value(i), __ATOMIC_RELAXED);
+    }
+}
+
+void Synth::stagePads(int midiChannel, const DrumPad* pads) {
+    if (midiChannel < 0 || midiChannel >= kChannels) return;
+    uint32_t gen = __atomic_load_n(&stageGen_[midiChannel], __ATOMIC_RELAXED);
+    __atomic_store_n(&stageGen_[midiChannel], gen + 1, __ATOMIC_RELEASE);  // odd: writing
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    memcpy(stagedPads_[midiChannel], pads, sizeof(DrumPad) * kDrumPads);
+    __atomic_store_n(&stageGen_[midiChannel], gen + 2, __ATOMIC_RELEASE);
+}
+
+void Synth::loadStagedPads(int midiChannel) {
+    DrumKitVoice* kit = drums(midiChannel);
+    if (!kit) return;
+    DrumPad copy[kDrumPads];
+    const uint32_t before = __atomic_load_n(&stageGen_[midiChannel], __ATOMIC_ACQUIRE);
+    if (before & 1u) {
+        padsWanted_ |= 1u << midiChannel;
+        return;
+    }
+    memcpy(copy, stagedPads_[midiChannel], sizeof copy);
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&stageGen_[midiChannel], __ATOMIC_ACQUIRE) != before) {
+        padsWanted_ |= 1u << midiChannel;  // written meanwhile: try again next block
+        return;
+    }
+    padsWanted_ &= ~(1u << midiChannel);
+    for (int pad = 0; pad < kDrumPads; ++pad) kit->setPad(pad, copy[pad]);
+    refreshDrumView(midiChannel);
+    markEdited();
+}
+
+void Synth::serviceStagedPads() {
+    if (!padsWanted_) return;
+    for (int ch = 0; ch < kChannels; ++ch) {
+        if (padsWanted_ & (1u << ch)) loadStagedPads(ch);
+    }
+}
+
+void Synth::selectPad(int midiChannel, int pad) {
+    DrumKitVoice* kit = drums(midiChannel);
+    if (!kit || pad < 0 || pad >= kDrumPads) return;
+    kit->select(pad);
+    refreshDrumView(midiChannel);
+    bumpKitLabel(midiChannel);
+}
+
+void Synth::stepPad(int delta) {
+    const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
+    DrumKitVoice* kit = drums(ch);
+    if (!kit || delta == 0) return;
+    __atomic_store_n(&editingFx_, 0, __ATOMIC_RELAXED);
+    int pad = (kit->selected() + delta) % kDrumPads;
+    if (pad < 0) pad += kDrumPads;
+    selectPad(ch, pad);
+}
+
+bool Synth::audible(int midiChannel) const {
+    if (midiChannel < 0 || midiChannel >= kChannels) return false;
+    if (__atomic_load_n(&soloMask_, __ATOMIC_RELAXED)) return soloed(midiChannel);
+    return !muted(midiChannel);
+}
+
+void Synth::toggleMute(int midiChannel) {
+    if (midiChannel < 0 || midiChannel >= kChannels) return;
+    __atomic_fetch_xor(&muteMask_, 1u << midiChannel, __ATOMIC_RELAXED);
+}
+
+void Synth::toggleSolo(int midiChannel) {
+    if (midiChannel < 0 || midiChannel >= kChannels) return;
+    __atomic_fetch_xor(&soloMask_, 1u << midiChannel, __ATOMIC_RELAXED);
+}
+
+void Synth::clearMutes() {
+    __atomic_store_n(&muteMask_, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&soloMask_, 0u, __ATOMIC_RELAXED);
+}
+
+void Synth::setHold(HoldBit hold, bool on) {
+    if (on) __atomic_fetch_or(&held_, static_cast<uint8_t>(hold), __ATOMIC_RELAXED);
+    else __atomic_fetch_and(&held_, static_cast<uint8_t>(~hold), __ATOMIC_RELAXED);
+}
+
+void Synth::copyChannel(int from, int to) {
+    if (from < 0 || from >= kChannels || to < 0 || to >= kChannels || from == to) return;
+    const uint8_t kind = kind_[from];
+    installMachine(to, kind);
+    if (kind == kMachineDrums) {
+        DrumKitVoice* src = drums(from);
+        DrumKitVoice* dst = drums(to);
+        DrumPad pad;
+        for (int p = 0; p < kDrumPads; ++p) {
+            src->getPad(p, pad);
+            dst->setPad(p, pad);
+        }
+        dst->select(src->selected());
+        refreshDrumView(to);
+    } else if (voices_[to]) {
+        for (int i = 0; i < voices_[to]->paramCount(); ++i) writeParam(to, i, views_[from].values_[i]);
+    }
+    for (int s = 0; s < kMixSlots; ++s) __atomic_store_n(&mix_[to][s], mix_[from][s], __ATOMIC_RELAXED);
+    bumpKitLabel(to);
+    markEdited();
+    focusChannel(to);
+}
+
+void Synth::nudgeStrip(int storeIndex, int delta) {
+    const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
+    const Voice* voice = voices_[ch];
+    if (!voice || delta == 0 || storeIndex < 0 || storeIndex >= kMixSlots) return;
+    __atomic_store_n(&editingFx_, 0, __ATOMIC_RELAXED);
+    int screenSlot = 0;
+    for (int i = 0; i < kMixSlots; ++i) {
+        if (mixStoreIndex(i) == storeIndex) screenSlot = i;
+    }
+    const int mixPage = (voice->paramCount() + kParamsPerPage - 1) / kParamsPerPage;
+    __atomic_store_n(&views_[ch].page_, mixPage, __ATOMIC_RELAXED);
+    nudgeFocusedParam(screenSlot, delta);
+}
+
+void Synth::nudgeTone(int delta) {
+    const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
+    const uint8_t kind = kind_[ch];
+    if (!voices_[ch] || delta == 0) return;
+    __atomic_store_n(&editingFx_, 0, __ATOMIC_RELAXED);
+    int index = 0;
+    switch (kind) {
+        case kMachineSid: index = 16; break;    // BASE, the filter
+        case kMachineMetal: index = 2; break;   // COLR
+        case kMachineFm: index = 2; break;      // IDX
+        case kMachine808: index = 3; break;     // TONE
+        case kMachineEfmDrum: index = 4; break; // TONE
+        case kMachineFm4: index = 1; break;     // FDBK
+        case kMachine303: index = 1; break;     // CUT
+        case kMachineChord: index = 3; break;   // WAVE
+        case kMachineDrums: index = drums(ch)->toneParam(); break;
+        default: index = 0; break;              // EFM BD: PTCH
+    }
+    int value = views_[ch].values_[index] + delta;
+    if (value < 0) value = 0;
+    if (value > 127) value = 127;
+    touchParam(ch, index, static_cast<uint8_t>(value));
+}
+
+bool Synth::followHits() const {
+    const uint8_t follow = fx_[kFxDrumFollow];
+    const bool playing = __atomic_load_n(&playing_, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&editingFx_, __ATOMIC_RELAXED)) return false;
+    return follow == kFollowAlways || (follow == kFollowStopped && !playing);
 }
 
 void Synth::moveSlot(int delta) {
@@ -253,6 +438,20 @@ void Synth::perform(const SynthCommand& command) {
             __atomic_store_n(&editingFx_, command.a ? 1 : 0, __ATOMIC_RELAXED);
             if (command.a) __atomic_store_n(&fxPage_, 0, __ATOMIC_RELAXED);
             break;
+        case SynthOp::SetPad: {
+            const int ch = command.a % 16;
+            const int pad = command.a / 16;
+            DrumKitVoice* kit = drums(ch);
+            if (!kit) break;
+            if (command.b == kPadEngineParam) kit->setEngine(pad, command.c);
+            else kit->setPadValue(pad, command.b, command.c);
+            if (pad == kit->selected()) refreshDrumView(ch);
+            markEdited();
+            break;
+        }
+        case SynthOp::LoadPads: loadStagedPads(command.a); break;
+        case SynthOp::SelectPad: selectPad(command.a, command.b); break;
+        case SynthOp::ClearMutes: clearMutes(); break;
     }
 }
 
@@ -265,6 +464,9 @@ void Synth::capture(int midiChannel, KitData& out) const {
     out.count = static_cast<uint8_t>(machineParamCount(kind));
     for (int i = 0; i < out.count; ++i) out.values[i] = views_[midiChannel].value(i);
     for (int s = 0; s < kMixSlots; ++s) out.mix[s] = mixValue(midiChannel, s);
+    if (const DrumKitVoice* kit = drumsOn(midiChannel)) {
+        for (int p = 0; p < kDrumPads; ++p) kit->getPad(p, out.pads[p]);
+    }
 }
 
 void Synth::captureFx(uint8_t* dst) const {
@@ -346,7 +548,8 @@ void Synth::audition(bool noteOn) {
     const int ch = __atomic_load_n(&focusedChannel_, __ATOMIC_RELAXED);
     Voice* voice = voices_[ch];
     if (!voice) return;
-    const uint8_t note = lastNote_[ch];
+    const DrumKitVoice* kit = drumsOn(ch);
+    const uint8_t note = kit ? static_cast<uint8_t>(kDrumFirstNote + kit->selected()) : lastNote_[ch];
     if (noteOn) {
         voice->noteOn(note, 1.0f);
         __atomic_store_n(&views_[ch].triggerCount_, views_[ch].triggerCount_ + 1, __ATOMIC_RELAXED);
@@ -384,18 +587,19 @@ void Synth::handle(const MidiMessage& msg) {
         note = kDrumMapNote;
         // FOLW: a hit shows the drum's channel, ready for the encoders. An
         // open effect page stays put.
-        const uint8_t follow = fx_[kFxDrumFollow];
-        const bool playing = __atomic_load_n(&playing_, __ATOMIC_RELAXED);
-        if (msg.type() == 0x90 && msg.data2 > 0 && voices_[ch] && !__atomic_load_n(&editingFx_, __ATOMIC_RELAXED) &&
-            (follow == kFollowAlways || (follow == kFollowStopped && !playing))) {
-            focusChannel(ch);
-        }
+        if (msg.type() == 0x90 && msg.data2 > 0 && voices_[ch] && followHits()) focusChannel(ch);
     }
     Voice* voice = voices_[ch];
     if (!voice) return;
     VoiceView& view = views_[ch];
 
     if (msg.type() == 0x90 && msg.data2 > 0) {
+        // FOLW on a DRUMS channel: the hit pad becomes the selected one.
+        if (kind_[ch] == kMachineDrums && note >= kDrumFirstNote && note < kDrumFirstNote + kDrumPads &&
+            followHits()) {
+            focusChannel(ch);
+            selectPad(ch, note - kDrumFirstNote);
+        }
         lastNote_[ch] = note;
         voice->noteOn(note, msg.data2 / 127.0f);
         __atomic_store_n(&view.triggerCount_, view.triggerCount_ + 1, __ATOMIC_RELAXED);
@@ -415,6 +619,7 @@ void Synth::handle(const MidiMessage& msg) {
 
 void Synth::process(float* out, int frames, int channels, uint32_t nowUs) {
     SynthCommand command;
+    serviceStagedPads();
     while (commands_.pop(command)) perform(command);
 
     // After a program change the rest of the MIDI waits for the new sound,
@@ -481,6 +686,27 @@ void Synth::render(float* out, int frames, int channels) {
         for (int ch = 0; ch < kChannels; ++ch) {
             Voice* voice = voices_[ch];
             if (!voice) continue;
+            const bool drumsHere = kind_[ch] == kMachineDrums;
+            if (!audible(ch)) {
+                // Muted: keep the sound running so it comes back mid-note,
+                // but add nothing. The effects tails ring out.
+                memset(tmp_, 0, sizeof(float) * n);
+                voice->render(tmp_, n);
+                continue;
+            }
+            if (drumsHere) {
+                const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;
+                float kitSends[4];
+                for (int k = 0; k < 4; ++k) kitSends[k] = __atomic_load_n(&mix_[ch][1 + k], __ATOMIC_RELAXED) / 127.0f;
+                float toL = 0.0f;
+                float toR = 0.0f;
+                panGains(__atomic_load_n(&mix_[ch][kMixPan], __ATOMIC_RELAXED), &toL, &toR);
+                const DrumBus bus = {dryL_, dryR_, {sendD_, sendR_, sendC_, sendX_}, scratch_};
+                static_cast<DrumKitVoice*>(voice)->renderMix(bus, n, vol * vol, toL, toR, kitSends);
+                panL_[ch] = toL;
+                panR_[ch] = toR;
+                continue;
+            }
             memset(tmp_, 0, sizeof(float) * n);
             voice->render(tmp_, n);
             const float vol = __atomic_load_n(&mix_[ch][0], __ATOMIC_RELAXED) / 127.0f;

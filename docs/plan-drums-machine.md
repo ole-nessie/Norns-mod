@@ -1,6 +1,16 @@
 # Plan: one DRUMS machine, BeatStep Pro auto-setup, mutes and the idle controls
 
-Status: proposal, nothing built yet (2026-12-06). Order of work at the end.
+Status (2026-12-06, later): sections 1, 3 and 4 are built; section 2 (BeatStep Pro setup over SysEx) is not. Where the build differs from this plan:
+
+- The pad page is **page 2** (bottom pad 2), not page 4: every drum engine has one page, so a pad is engine page + pad page, and MIX stays on bottom pad 4 like every machine.
+- Pad **TUNE became VEL** (velocity depth): each engine page already has TUNE.
+- The kit's MIX page keeps its sends; they are **added on top of** each pad's own send (one knob to send the whole kit).
+- No limit of 2 DRUMS channels: the engines are small (about 6.5 KB a channel), so every channel can be DRUMS.
+- No set format version 3: DRUMS pads ride behind the fixed set layout, so older sets load unchanged.
+- **No pad mutes** (MUTE + drum pad): the drum sequencer sends the same notes while it plays, so a held MUTE would toggle mutes on every step. Use LEV, or a second DRUMS channel.
+- SAVE saves over the set loaded or saved last.
+
+Below is the original proposal.
 
 ## 1. DRUMS: a whole kit on one channel
 

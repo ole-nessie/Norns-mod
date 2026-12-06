@@ -52,7 +52,8 @@ bool PageState::operator==(const PageState& o) const {
            memcmp(values, o.values, sizeof(values)) == 0 && lastTouched == o.lastTouched &&
            triggerFlash == o.triggerFlash && master == o.master && strip == o.strip &&
            memcmp(kitName, o.kitName, sizeof(kitName)) == 0 && load == o.load &&
-           limitTenths == o.limitTenths && tempoTenths == o.tempoTenths;
+           limitTenths == o.limitTenths && tempoTenths == o.tempoTenths && loaded == o.loaded &&
+           silent == o.silent && flashing == o.flashing;
 }
 
 enum class Cells { Mix, Fx };
@@ -113,8 +114,34 @@ void drawMeters(Canvas& c, const PageState& s) {
     c.fillRect(x, y + kCellHeight - 2, grWidth, 2, 12);
 }
 
+// Fifteen small cells along the bottom, one per channel. A muted channel's
+// cell is only an outline; a channel that just played lights up; the shown
+// channel is brighter.
+void drawStrip(Canvas& c, const PageState& s) {
+    constexpr int kY = 60;
+    constexpr int kPitch = 8;
+    constexpr int kX0 = (Canvas::kWidth - 15 * kPitch) / 2;
+    for (int ch = 0; ch < 15; ++ch) {
+        const int x = kX0 + ch * kPitch;
+        const bool shown = ch == s.midiChannel;
+        const uint16_t b = static_cast<uint16_t>(1u << ch);
+        if (!(s.loaded & b)) {
+            c.fillRect(x + 3, kY + 1, 1, 2, shown ? 8 : 2);
+        } else if (s.silent & b) {
+            const uint8_t level = shown ? 15 : 9;
+            c.fillRect(x, kY, 7, 1, level);
+            c.fillRect(x, kY + 3, 7, 1, level);
+            c.fillRect(x, kY, 1, 4, level);
+            c.fillRect(x + 6, kY, 1, 4, level);
+        } else {
+            c.fillRect(x, kY, 7, 4, (s.flashing & b) ? 15 : shown ? 9 : 4);
+        }
+    }
+}
+
 void drawParamPage(Canvas& c, const PageState& s) {
     c.clear();
+    drawStrip(c, s);
     c.fillRect(Canvas::kWidth - 7, 1, 6, 6, s.triggerFlash ? 15 : 2);
     c.fillRect(0, 9, Canvas::kWidth, 1, 3);
 
@@ -142,10 +169,17 @@ void drawParamPage(Canvas& c, const PageState& s) {
         return;
     }
 
-    c.text(0, 0, "CH", 15);
     const char* ch = formatNumber(s.midiChannel + 1, channel);
-    c.text(2 * Canvas::kCharAdvance, 0, ch, 15);
     const int label = (3 + static_cast<int>(strlen(ch))) * Canvas::kCharAdvance;
+    if (s.silent & (1u << s.midiChannel)) {
+        // A muted channel's number is in reverse video.
+        c.fillRect(0, 0, label - Canvas::kCharAdvance + 1, 8, 15);
+        c.text(0, 0, "CH", 0);
+        c.text(2 * Canvas::kCharAdvance, 0, ch, 0);
+    } else {
+        c.text(0, 0, "CH", 15);
+        c.text(2 * Canvas::kCharAdvance, 0, ch, 15);
+    }
     if (!s.voice) {
         c.text(label, 0, "EMPTY", 8);
         return;
@@ -183,6 +217,17 @@ bool PageView::update(Canvas& canvas, uint32_t nowMs) {
 
     PageState state;
     state.midiChannel = ch;
+    for (int i = 0; i < kChannels; ++i) {
+        const uint16_t b = static_cast<uint16_t>(1u << i);
+        if (synth_.voiceOnChannel(i)) state.loaded |= b;
+        if (!synth_.audible(i)) state.silent |= b;
+        const uint32_t hits = synth_.triggerCount(i);
+        if (hits != seenChannel_[i]) {
+            seenChannel_[i] = hits;
+            channelFlashUntil_[i] = nowMs + kFlashMs;
+        }
+        if (static_cast<int32_t>(channelFlashUntil_[i] - nowMs) > 0) state.flashing |= b;
+    }
     const char* kit = synth_.kitLabel(ch);
     for (int i = 0; i < 8 && kit[i]; ++i) state.kitName[i] = kit[i];
     state.triggerFlash = static_cast<int32_t>(flashUntilMs_ - nowMs) > 0;

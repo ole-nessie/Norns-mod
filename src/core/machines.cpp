@@ -12,6 +12,7 @@ const char* machineCode(uint8_t kind) {
     if (kind == kMachineFm4) return "FM4";
     if (kind == kMachine303) return "A303";
     if (kind == kMachineChord) return "CHRD";
+    if (kind == kMachineDrums) return "DRUM";
     return "";
 }
 
@@ -25,6 +26,7 @@ const char* machineName(uint8_t kind) {
     if (kind == kMachineFm4) return "FM4";
     if (kind == kMachine303) return "303";
     if (kind == kMachineChord) return "CHORD";
+    if (kind == kMachineDrums) return "DRUMS";
     return "EMPTY";
 }
 
@@ -38,6 +40,7 @@ uint8_t machineKind(const char* code) {
     if (code && strcmp(code, "FM4") == 0) return kMachineFm4;
     if (code && strcmp(code, "A303") == 0) return kMachine303;
     if (code && strcmp(code, "CHRD") == 0) return kMachineChord;
+    if (code && strcmp(code, "DRUM") == 0) return kMachineDrums;
     return kMachineNone;
 }
 
@@ -51,6 +54,7 @@ int machineParamCount(uint8_t kind) {
     if (kind == kMachineFm4) return Fm4Voice::kParamCount;
     if (kind == kMachine303) return kParamsPerPage;
     if (kind == kMachineChord) return kParamsPerPage;
+    if (kind == kMachineDrums) return DrumKitVoice::kParamCount;
     return 0;
 }
 
@@ -65,6 +69,7 @@ void MachinePool::prepare(float sampleRate) {
         fm4s_[i].prepare(sampleRate);
         acids_[i].prepare(sampleRate);
         chords_[i].prepare(sampleRate);
+        drums_[i].prepare(sampleRate);
     }
 }
 
@@ -79,5 +84,6 @@ Voice* MachinePool::voice(int channel, uint8_t kind) {
     if (kind == kMachineFm4) return &fm4s_[channel];
     if (kind == kMachine303) return &acids_[channel];
     if (kind == kMachineChord) return &chords_[channel];
+    if (kind == kMachineDrums) return &drums_[channel];
     return nullptr;
 }

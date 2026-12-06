@@ -21,6 +21,11 @@ struct PageState {
     int load = 0;          // master page only: audio load, percent
     int limitTenths = 0;   // master page only: limiter gain reduction, tenths of a dB
     int tempoTenths = 0;   // delay page only: incoming clock tempo, tenths of a BPM
+    // Channel strip along the bottom, bit per channel: has a machine, is
+    // silent (muted, or not soloed while others are), played just now.
+    uint16_t loaded = 0;
+    uint16_t silent = 0;
+    uint16_t flashing = 0;
 
     bool operator==(const PageState& o) const;
 };
@@ -44,4 +49,6 @@ private:
     bool drawn_ = false;
     uint32_t seenTriggers_ = 0;
     uint32_t flashUntilMs_ = 0;
+    uint32_t seenChannel_[16] = {};
+    uint32_t channelFlashUntil_[16] = {};
 };

@@ -17,6 +17,9 @@ struct KitData {
     uint8_t values[kMaxParams] = {};
     // Stored order: mix volume, delay, reverb, chorus, drive, pan. The screen shows the sends first.
     uint8_t mix[kMixSlots] = {127, 0, 0, 0, 0, kPanCenter};
+    // Only for machine DRUM: the sixteen pads. `values` then holds the
+    // selected pad's page and is not used on load.
+    DrumPad pads[kDrumPads];
 };
 
 struct SetData {
@@ -26,8 +29,9 @@ struct SetData {
 };
 
 // File image is at most this many bytes. A set is the name, one kit per channel,
-// and the master effect settings.
-constexpr int kPresetBytes = 1024;
+// the master effect settings, then the pads of each DRUMS channel (about 4.9 KB
+// with all 15 channels on DRUMS).
+constexpr int kPresetBytes = 8 * 1024;
 
 // Returns the number of bytes written, or 0 if `cap` is too small.
 int encodeSet(const SetData& set, uint32_t sequence, uint8_t* dst, int cap);
@@ -41,18 +45,19 @@ bool decodeKit(const uint8_t* src, int len, KitData& kit, uint32_t& sequence);
 // for 29-40. A saved kit in that slot wins.
 bool factoryKit(int slot, KitData& kit);
 
-// Built-in DEMO set in set slot 16: SID on channel 1, 303 on channel 2 and
-// 808 drums on 3-15, with the drum map taking the BeatStep Pro's default drum
-// channel 10 onto channel 3. A saved set in that slot wins.
+// Built-in DEMO set in set slot 16: SID on channel 1, 303 on channel 2 and a
+// DRUMS kit on channel 10, the BeatStep Pro's default drum channel. A saved
+// set in that slot wins.
 constexpr int kDemoSetSlot = 16;
 bool factorySet(int slot, SetData& set);
 
 // A project is everything in one file: the current sound with its master
 // volume and drum map, every saved set and every saved kit. The file holds
 // each of them as its own set or kit file image, so it reads back with the
-// same decoders. About 19 KB; ProjectData is about 17 KB, so keep both static.
+// same decoders. About 19 KB without DRUMS kits, more with them; ProjectData is
+// about 100 KB, so keep both static.
 constexpr int kProjectSlots = 8;
-constexpr int kProjectBytes = 24 * 1024;
+constexpr int kProjectBytes = 128 * 1024;
 
 struct ProjectData {
     char name[12] = {};

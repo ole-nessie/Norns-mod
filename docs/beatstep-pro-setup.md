@@ -31,12 +31,13 @@ the one constant `kRelativeEncoding` gets switched.
 | Top row 1-4 | 1, 2, 3, 4 | upper row of the OLED page (slots 1-4) |
 | Top row 5 | 5 | machine on the selected channel |
 | Top row 6 | 6 | kit on the selected channel |
-| Top row 7-8 | 7, 8 | reserved |
+| Top row 7-8 | 7, 8 | volume and pan of the shown channel (any page; shows MIX) |
 | Bottom row 9-12 (left four) | 9, 10, 11, 12 | lower row of the OLED page (slots 5-8) |
-| Bottom row 13-15 | 13, 14, 15 | reserved |
+| Bottom row 13-14 | 13, 14 | delay and reverb send of the shown channel |
+| Bottom row 15 | 15 | TONE: the machine's main sound knob (SID BASE, 303 CUT, 808/EFM TONE, METAL COLR, FM IDX, FM4 FDBK, CHORD WAVE) |
 | Bottom row 16 | 16 | master volume (0.5 dB a click; opens the master page) |
 
-Encoder 5 walks the same machine list as the MACHINE menu: EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty, and wraps. The channel's parameters reset when the machine actually changes.
+Encoder 5 walks the same machine list as the MACHINE menu: EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty, and wraps. The channel's parameters reset when the machine actually changes. It skips DRUMS, which comes from the MACHINE menu; on a DRUMS channel encoder 5 changes the selected pad's engine (808, EFM, METAL) and encoder 6 selects the pad.
 
 Encoder 6 walks the kits that belong to the machine already on the channel, the same list KIT LOAD shows. An empty channel sees every kit, and loading one puts that kit's machine on the channel. The header shows the kit name until a parameter or the machine encoder is turned. A machine with no saved kits of its own (SID, FM, FM4, 303, CHORD, unless you have saved some) does not change. Metal starts at the first Metal kit, 808 at the first 808 kit, and EFM drums at slot 29.
 
@@ -73,17 +74,23 @@ Page and audition stay on the bottom row: **Mode: Note**, **Channel: 16**,
 | Top row 2 | C#1 | 37 | master reverb |
 | Top row 3 | D1 | 38 | master chorus |
 | Top row 4 | D#1 | 39 | master drive |
+| Top row 5 | E1 | 40 | MUTE: hold, then number buttons mute/unmute |
+| Top row 6 | F1 | 41 | SOLO: hold, then number buttons solo |
+| Top row 7 | F#1 | 42 | SAVE: hold 1 s to save over the set loaded last |
 | Top row 8 | G1 | 43 | master volume page |
 | Bottom row 1 | G#1 | 44 | machine page 1 |
 | Bottom row 2 | A1 | 45 | machine page 2 |
 | Bottom row 3 | A#1 | 46 | machine page 3 |
 | Bottom row 4 | B1 | 47 | MIX on every machine |
+| Bottom row 5 | C2 | 48 | COPY: hold, then a number button copies the shown channel there |
+| Bottom row 6 | C#2 | 49 | previous saved set |
+| Bottom row 7 | D2 | 50 | next saved set |
 | Bottom row 8 | D#2 | 51 | audition (plays the selected machine while held) |
 
 Click the physical pad position in the MCC picture rather than going by pad
-numbers, since the BSP numbers its pads from the bottom row. Top-row pads
-1-4 and 8, and the bottom-row pads above are **Mode: Note**, **Channel: 16**,
-**Play mode: Gate**. The other top-row pads can keep their current notes.
+numbers, since the BSP numbers its pads from the bottom row. All 16 pads are
+**Mode: Note**, **Channel: 16**, **Play mode: Gate** (Toggle would keep MUTE,
+SOLO or COPY held).
 
 Top-row pads 1-4 open the master effect pages: delay (TIME, FDBK, DTNE,
 DLEV, and SYNC on encoder 9, which locks the delay to the clock's tempo), reverb (SIZE, DECA, RTNE, RLEV), chorus (MODE, DPTH, CLEV) and drive
@@ -186,7 +193,13 @@ Sequencer 1 on channel 9, sequencer 2 on channel 10, and the drums on channel
 note per pad. MIDI note 60 is the center pitch for the pitched drums (C3 in
 MIDI Control Center, C4 on the Octatrack). An EFM kick ignores the note.
 
-To play a whole kit from the drum sequencer, turn on the drum map on the
+The simplest way to play a whole kit from the drum sequencer is a DRUMS
+channel: put the DRUMS machine (MACHINE menu) on the drum sequencer's channel,
+10 out of the box, and each pad plays its own drum. The DEMO set (slot 16)
+does this.
+
+To give each pad its own channel instead (so the Octatrack can play the same
+drums), turn on the drum map on the
 MASTER page (top pad 8): DRUM (encoder 2) is the drum sequencer's channel, 11
 here, and PAD1 (encoder 3) is the channel pad 1 plays. Pad 2 plays the next
 channel, and so on. The pads must send notes 36-51 (C1-D#2 in MIDI Control

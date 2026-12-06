@@ -19,6 +19,7 @@ constexpr uint32_t kForceMs = 30000;
 // While the transport runs, a save waits for stop, or this long as a safety net.
 constexpr uint32_t kPlayingForceMs = 300000;
 constexpr uint32_t kNoticeMs = 900;
+constexpr uint32_t kSaveHoldMs = 1000;
 constexpr int kNameLen = 8;
 const char kGlyphs[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 
@@ -108,16 +109,7 @@ void Console::loadStartup() {
     }
     if (!found) return;
     for (int ch = 0; ch < kChannels; ++ch) {
-        const KitData& kit = best.channels[ch];
-        synth_.perform({SynthOp::SetMachine, static_cast<uint8_t>(ch),
-                        static_cast<int8_t>(machineKind(kit.machine)), 0});
-        for (int i = 0; i < kit.count && i < kMaxParams; ++i) {
-            synth_.perform({SynthOp::SetParam, static_cast<uint8_t>(ch), static_cast<int8_t>(i),
-                            kit.values[i]});
-        }
-        for (int s = 0; s < kMixSlots; ++s) {
-            synth_.perform({SynthOp::SetMix, static_cast<uint8_t>(ch), static_cast<int8_t>(s), kit.mix[s]});
-        }
+        kitCommands(ch, best.channels[ch], [this](const SynthCommand& c) { synth_.perform(c); });
     }
     for (int i = 0; i < kFxParams; ++i) {
         synth_.perform({SynthOp::SetFx, static_cast<uint8_t>(i), 0, best.fx[i]});
@@ -140,18 +132,40 @@ void Console::applySet(const SetData& set, bool focusFirst, bool withMaster) {
         if ((i == kFxMaster || i == kFxDrumFollow) && !withMaster) continue;
         send({SynthOp::SetFx, static_cast<uint8_t>(i), 0, set.fx[i]});
     }
+    // Mutes are for the song playing now; a new set starts with every channel on.
+    send({SynthOp::ClearMutes, 0, 0, 0});
     if (focusFirst) send({SynthOp::FocusChannel, 0, 0, 0});
 }
 
-void Console::applyKit(int channel, const KitData& kit) {
-    send({SynthOp::SetMachine, static_cast<uint8_t>(channel),
-          static_cast<int8_t>(machineKind(kit.machine)), 0});
-    for (int i = 0; i < kit.count && i < kMaxParams; ++i) {
-        send({SynthOp::SetParam, static_cast<uint8_t>(channel), static_cast<int8_t>(i), kit.values[i]});
+template <class Sink>
+void Console::kitCommands(int channel, const KitData& kit, Sink sink) {
+    const uint8_t kind = machineKind(kit.machine);
+    sink({SynthOp::SetMachine, static_cast<uint8_t>(channel), static_cast<int8_t>(kind), 0});
+    if (kind == kMachineDrums) {
+        // 16 pads are too many commands for the queue: they go in one piece.
+        synth_.stagePads(channel, kit.pads);
+        sink({SynthOp::LoadPads, static_cast<uint8_t>(channel), 0, 0});
+    } else {
+        for (int i = 0; i < kit.count && i < kMaxParams; ++i) {
+            sink({SynthOp::SetParam, static_cast<uint8_t>(channel), static_cast<int8_t>(i), kit.values[i]});
+        }
     }
     for (int s = 0; s < kMixSlots; ++s) {
-        send({SynthOp::SetMix, static_cast<uint8_t>(channel), static_cast<int8_t>(s), kit.mix[s]});
+        sink({SynthOp::SetMix, static_cast<uint8_t>(channel), static_cast<int8_t>(s), kit.mix[s]});
     }
+}
+
+void Console::applyKit(int channel, const KitData& kit) {
+    kitCommands(channel, kit, [this](const SynthCommand& c) { send(c); });
+}
+
+void Console::applyPadKit(int channel, int pad, const KitData& kit) {
+    // One drum kit onto one pad of a DRUMS channel: engine and its page.
+    const int engine = drumEngineOf(machineKind(kit.machine));
+    if (engine < 0 || pad < 0 || pad >= kDrumPads) return;
+    const uint8_t at = static_cast<uint8_t>(channel + 16 * pad);
+    send({SynthOp::SetPad, at, kPadEngineParam, static_cast<uint8_t>(engine)});
+    for (int i = 0; i < kParamsPerPage; ++i) send({SynthOp::SetPad, at, static_cast<int8_t>(i), kit.values[i]});
 }
 
 void Console::captureSet(SetData& set) const {
@@ -237,6 +251,7 @@ bool Console::loadProject(int slot) {
         else clearKit(i + 1);
     }
     applySet(p.state, true, true);
+    setSlot_ = 0;
     for (int ch = 0; ch < kChannels; ++ch) {
         synth_.setKitLabel(ch, "");
         kitSlot_[ch] = 0;
@@ -270,7 +285,10 @@ bool Console::kitVisible(int channel, int slot, KitData* out) {
     if (channel < 0 || channel >= kChannels) return false;
     if (!recallKit(slot, kit) || !kit.machine[0]) return false;
     const uint8_t kind = synth_.machineOnChannel(channel);
-    if (kind != kMachineNone && machineKind(kit.machine) != kind) return false;
+    const uint8_t kitKind = machineKind(kit.machine);
+    // A DRUMS channel also takes single drums, onto its selected pad.
+    const bool fits = kind == kMachineNone || kitKind == kind || (kind == kMachineDrums && drumEngineOf(kitKind) >= 0);
+    if (!fits) return false;
     if (out) *out = kit;
     return true;
 }
@@ -432,14 +450,18 @@ void Console::confirm(uint32_t nowMs) {
     if (mode_ == Mode::KitLoad) {
         KitData kit;
         memset(&kit, 0, sizeof kit);
-        const uint8_t kind = synth_.machineOnChannel(synth_.focusedChannel());
-        const bool found = recallKit(slot_, kit) && kit.machine[0];
-        const bool same = found && (kind == kMachineNone || machineKind(kit.machine) == kind);
-        if (!found || !same) {
+        const int ch = synth_.focusedChannel();
+        const uint8_t kind = synth_.machineOnChannel(ch);
+        const bool found = kitVisible(ch, slot_, &kit);
+        if (!found) {
             notify(!storage_ || !storage_->ready() ? "NO SD" : "EMPTY", nowMs);
             return;
         }
-        const int ch = synth_.focusedChannel();
+        if (kind == kMachineDrums && machineKind(kit.machine) != kMachineDrums) {
+            applyPadKit(ch, synth_.drumsOn(ch)->selected(), kit);
+            notify("LOADED PAD", nowMs);
+            return;
+        }
         applyKit(ch, kit);
         synth_.setKitLabel(ch, kit.name);
         kitSlot_[ch] = slot_;
@@ -474,6 +496,7 @@ void Console::confirm(uint32_t nowMs) {
             char saved[] = "SAVED SET 00";
             saved[10] = digits[0];
             saved[11] = digits[1];
+            setSlot_ = slot_;
             notify(saved, nowMs);
             return;
         }
@@ -482,6 +505,7 @@ void Console::confirm(uint32_t nowMs) {
             return;
         }
         applySet(set);
+        setSlot_ = slot_;
         notify("LOADED SET", nowMs);
         return;
     }
@@ -674,8 +698,12 @@ void Console::servicePrograms() {
         served = true;
         SetData set;
         // Mid-song: keep the channel on screen where it is.
-        if (recallSet(setSlot, set)) applySet(set, false);
+        if (recallSet(setSlot, set)) {
+            applySet(set, false);
+            setSlot_ = setSlot;
+        }
     }
+    stepSet(synth_.takeSetStep());
     for (int ch = 0; ch < kChannels; ++ch) {
         const int slot = synth_.takeKitRequest(ch);
         if (slot <= 0) continue;
@@ -691,12 +719,81 @@ void Console::servicePrograms() {
     if (served) send({SynthOp::ProgramDone, 0, 0, 0});
 }
 
+void Console::stepSet(int steps) {
+    if (steps == 0) return;
+    const int direction = steps > 0 ? 1 : -1;
+    // Before any set: forward starts at slot 1, back at slot 16.
+    int slot = setSlot_ ? setSlot_ : (direction > 0 ? 0 : kSetSlots + 1);
+    SetData set;
+    for (int s = 0; s < (steps > 0 ? steps : -steps); ++s) {
+        int found = 0;
+        for (int i = 1; i <= kSetSlots && !found; ++i) {
+            const int next = ((slot - 1 + direction * i) % kSetSlots + kSetSlots) % kSetSlots + 1;
+            if (recallSet(next, set)) found = next;
+        }
+        if (!found) return;
+        slot = found;
+    }
+    if (!recallSet(slot, set)) return;
+    applySet(set, false);
+    setSlot_ = slot;
+    // "SET 03 DEMO" once the main loop next ticks.
+    char text[16] = "SET 00 ";
+    char digits[3];
+    twoDigits(slot, digits);
+    text[4] = digits[0];
+    text[5] = digits[1];
+    for (int i = 0; i < 8 && set.name[i]; ++i) text[7 + i] = set.name[i];
+    copyText(pendingNotice_, sizeof pendingNotice_, text);
+}
+
+void Console::serviceSaveHold(uint32_t nowMs) {
+    // Top pad 7 held for a second saves over the set loaded last.
+    if (!synth_.held(kHoldSave)) {
+        saveHeldSince_ = 0;
+        saveHoldDone_ = false;
+        return;
+    }
+    if (saveHeldSince_ == 0) saveHeldSince_ = nowMs ? nowMs : 1;
+    if (saveHoldDone_ || nowMs - saveHeldSince_ < kSaveHoldMs) return;
+    saveHoldDone_ = true;
+    if (setSlot_ < 1) {
+        notify("NO SET LOADED", nowMs);
+        return;
+    }
+    SetData set;
+    SetData old;
+    captureSet(set);
+    memset(set.name, 0, sizeof set.name);
+    if (readSet(setSlot_, old) || factorySet(setSlot_, old)) memcpy(set.name, old.name, sizeof set.name);
+    char digits[3];
+    twoDigits(setSlot_, digits);
+    if (!set.name[0]) {
+        memcpy(set.name, "SET ", 4);
+        set.name[4] = digits[0];
+        set.name[5] = digits[1];
+    }
+    if (!writeSet(setSlot_, set, 1)) {
+        notify(!storage_ || !storage_->ready() ? "NO SD" : "FAILED", nowMs);
+        return;
+    }
+    char saved[] = "SAVED SET 00";
+    saved[10] = digits[0];
+    saved[11] = digits[1];
+    notify(saved, nowMs);
+}
+
 void Console::tick(uint32_t nowMs, bool playing) {
     applyEncoderKits();
     if (mode_ == Mode::Notice && static_cast<int32_t>(noticeUntilMs_ - nowMs) <= 0) {
-        mode_ = Mode::Menu;
+        mode_ = back_ == Mode::Play ? Mode::Play : Mode::Menu;
         drawn_ = false;
     }
+    if (pendingNotice_[0] && mode_ != Mode::Notice) {
+        notify(pendingNotice_, nowMs);
+        pendingNotice_[0] = '\0';
+    }
+    serviceSaveHold(nowMs);
     const uint32_t serial = synth_.editSerial();
     if (serial != seenSerial_) {
         seenSerial_ = serial;
@@ -718,8 +815,9 @@ bool Console::update(Canvas& canvas, uint32_t nowMs) {
         return false;
     }
     if (mode_ == Mode::Notice && static_cast<int32_t>(noticeUntilMs_ - nowMs) <= 0) {
-        mode_ = Mode::Menu;
+        mode_ = back_ == Mode::Play ? Mode::Play : Mode::Menu;
         drawn_ = false;
+        if (mode_ == Mode::Play) return false;
     }
     if (drawn_) return false;
     draw(canvas);

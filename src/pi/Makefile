@@ -10,7 +10,7 @@ CORE = ../core
 
 OBJS = main.o kernel.o cs4270.o ssd1322.o drumbox_sound.o panel.o sd_storage.o \
        $(CORE)/midi.o $(CORE)/midi_sync.o $(CORE)/synth.o $(CORE)/controller.o $(CORE)/machines.o \
-       $(CORE)/preset.o $(CORE)/fx.o $(CORE)/analog_drum.o $(CORE)/efm_kick.o $(CORE)/efm_drum.o \
+       $(CORE)/preset.o $(CORE)/fx.o $(CORE)/analog_drum.o $(CORE)/drum_kit.o $(CORE)/efm_kick.o $(CORE)/efm_drum.o \
        $(CORE)/fm_voice.o $(CORE)/fm4_voice.o $(CORE)/acid_voice.o $(CORE)/chord_voice.o \
        $(CORE)/metal_voice.o $(CORE)/sid_voice.o \
        $(CORE)/ui/canvas.o $(CORE)/ui/param_page.o $(CORE)/ui/console.o

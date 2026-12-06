@@ -44,7 +44,19 @@ enum class SynthOp : uint8_t {
     SetFx,
     FocusFx,
     ProgramDone,  // the console has posted what a program change asked for
+    // DRUMS channels. SetPad: a = channel + 16 * pad, b = parameter 0-15 or
+    // kPadEngineParam for the engine, c = value. LoadPads: a = channel, from
+    // the pads staged with stagePads(). SelectPad: a = channel, b = pad.
+    SetPad,
+    LoadPads,
+    SelectPad,
+    ClearMutes,
 };
+
+constexpr int8_t kPadEngineParam = 16;
+
+// Pads held on the BeatStep Pro that change what other controls do.
+enum HoldBit : uint8_t { kHoldMute = 1, kHoldSolo = 2, kHoldCopy = 4, kHoldSave = 8 };
 
 struct SynthCommand {
     SynthOp op = SynthOp::FocusChannel;
@@ -123,6 +135,19 @@ public:
     uint32_t editSerial() const { return __atomic_load_n(&editSerial_, __ATOMIC_RELAXED); }
     void capture(int midiChannel, KitData& out) const;
     void captureFx(uint8_t* dst) const;
+    // DRUMS channel's voice, or nullptr. UI reads only.
+    const DrumKitVoice* drumsOn(int midiChannel) const;
+    // Main thread: hand a DRUMS channel's sixteen pads to the audio side,
+    // then post LoadPads. A seqlock keeps a half-written copy from being used.
+    void stagePads(int midiChannel, const DrumPad* pads);
+    // Mutes and solos: a performance state, not saved. Solo wins over mute.
+    bool muted(int midiChannel) const { return bit(muteMask_, midiChannel); }
+    bool soloed(int midiChannel) const { return bit(soloMask_, midiChannel); }
+    bool audible(int midiChannel) const;
+    uint32_t triggerCount(int midiChannel) const { return view(midiChannel).triggerCount(); }
+    bool held(HoldBit hold) const { return (__atomic_load_n(&held_, __ATOMIC_RELAXED) & hold) != 0; }
+    // SET previous/next pads: steps the console has not taken yet.
+    int takeSetStep() { return __atomic_exchange_n(&setStep_, 0, __ATOMIC_RELAXED); }
     // Kit name shown in the header until a knob edit or a machine change.
     const char* kitLabel(int midiChannel) const;
     void setKitLabel(int midiChannel, const char* name);
@@ -138,6 +163,21 @@ public:
     void nudgeFocusedParam(int slot, int delta);
     // Master volume from any view. Opens the master page so the value shows.
     void nudgeMaster(int delta);
+    // A channel-strip value of the shown channel (stored order: 0 volume,
+    // 1-4 sends, 5 pan) from any view; shows the MIX page with it highlighted.
+    void nudgeStrip(int storeIndex, int delta);
+    // The shown machine's main tone parameter (cutoff, tone, colour...).
+    void nudgeTone(int delta);
+    // DRUMS: walk the selected pad, or pick one.
+    void stepPad(int delta);
+    void selectPad(int midiChannel, int pad);
+    void toggleMute(int midiChannel);
+    void toggleSolo(int midiChannel);
+    void clearMutes();
+    // Machine, parameters, pads and channel strip; then shows the target.
+    void copyChannel(int from, int to);
+    void setHold(HoldBit hold, bool on);
+    void addSetStep(int delta) { __atomic_fetch_add(&setStep_, delta, __ATOMIC_RELAXED); }
 
     // Program change. MIDI from every source waits until the console posts
     // ProgramDone (or 50 ms pass), so notes right after the change already
@@ -165,6 +205,14 @@ private:
     void bumpKitLabel(int midiChannel);
     void markEdited();
     int pageCount(int midiChannel) const;
+    DrumKitVoice* drums(int midiChannel);
+    void refreshDrumView(int midiChannel);
+    void loadStagedPads(int midiChannel);
+    void serviceStagedPads();
+    bool followHits() const;
+    static bool bit(const uint32_t& mask, int ch) {
+        return ch >= 0 && ch < 32 && ((__atomic_load_n(&mask, __ATOMIC_RELAXED) >> ch) & 1u);
+    }
 
     static constexpr int kBlock = 256;
     static constexpr int kMaxEvents = 256;  // per process() call; the rest wait a block
@@ -221,4 +269,13 @@ private:
     uint32_t kitGen_[kChannels] = {};
     uint32_t kitShown_[kChannels] = {};
     char kitLabel_[kChannels][9] = {};
+    uint32_t muteMask_ = 0;
+    uint32_t soloMask_ = 0;
+    uint8_t held_ = 0;
+    int setStep_ = 0;
+    // Pads staged by the main thread for LoadPads. Even generation = stable.
+    DrumPad stagedPads_[kChannels][kDrumPads];
+    uint32_t stageGen_[kChannels] = {};
+    uint32_t padsWanted_ = 0;  // channels whose LoadPads could not copy yet
+    float scratch_[kBlock] = {};
 };

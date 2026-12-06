@@ -105,9 +105,18 @@ One `MachinePool` builds every machine for every channel before audio starts. A 
 | FM4 | `FM4` | `kMachineFm4` | 2 (SYN, ENV) | Four operators, six voices. |
 | 303 | `A303` | `kMachine303` | 1 | Monophonic. Overlapping notes slide when SLID is above zero. |
 | CHORD | `CHRD` | `kMachineChord` | 1 | The note is the root. Four held chords. |
+| DRUMS | `DRUM` | `kMachineDrums` | 2 (engine, PAD) | A whole kit: notes 36-51 are pads 1-16. See below. |
 | EMPTY | | `kMachineNone` | | The channel is silent. |
 
-`EFM BD` (`EFMBD`, `src/core/efm_kick.*`) is still in the pool. The machine menu and BeatStep Pro encoder 5 do not list it. They offer EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, then empty. The order is `kMachineChoices` in `src/core/machines.h`.
+`EFM BD` (`EFMBD`, `src/core/efm_kick.*`) is still in the pool. The machine menu and BeatStep Pro encoder 5 do not list it. They offer EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, DRUMS, then empty. The order is `kMachineChoices` in `src/core/machines.h`; encoder 5 skips DRUMS (on a DRUMS channel it changes the pad engine, so it could not walk back out).
+
+### DRUMS
+
+`DrumKitVoice` (`src/core/drum_kit.*`) owns sixteen pads, each with one of each drum engine (`AnalogDrum`, `EfmDrum`, `MetalVoice`; about 400 bytes a pad, 6.5 KB a channel, in the static pool for all 15 channels) and a `DrumPad`: engine 0-2, the engine's 8 values, and the pad page LEV PAN VEL CHOK DLY REV CHO DRV. The voice's 16 parameters are the *selected* pad's (page 1 engine, page 2 pad), so encoders, CCs, the norns and the view all edit the selected pad; `Synth::refreshDrumView` copies the selected pad into the view after a select, a pad load or an engine change. `name()` is the header label "P4 HAT".
+
+The synth renders a DRUMS channel with `renderMix`, not `render`: each pad adds its dry signal with its own level and pan into the dry bus and its own sends into the send buses, multiplied by the channel strip (kit VOL, kit PAN; the strip's sends are added on top of each pad's). Choke: a hit sets the other pads of its group to fade to 0 over 5 ms (`chokeGain_`). VEL scales how much velocity counts. A fresh DRUMS channel gets `defaultDrumPads` (twelve 808 factory drums, four EFM, hats in choke group 1).
+
+Pads travel to the audio side in one piece, not as 272 commands (the queue holds 1024): the console calls `Synth::stagePads` (a seqlock per channel: odd generation while writing) and posts `LoadPads`; the audio side copies when the generation is even and unchanged, else retries next block (`padsWanted_`). Single pad edits go as `SetPad` (a = channel + 16 × pad, b = parameter or `kPadEngineParam`). FOLW also selects the hit pad on a DRUMS channel. KIT LOAD on a DRUMS channel lists single 808/EFM/METAL kits as well and loads them onto the selected pad (`Console::applyPadKit`).
 
 Parameters are pages of eight, matching an Elektron page (`kParamsPerPage` in `src/core/voice.h`). SID has 24 parameters, FM and FM4 have 16, and the others have 8. A later edit of an existing machine appends parameters. Reordering or inserting changes the meaning of saved kits.
 
@@ -152,15 +161,22 @@ BeatStep Pro Control Mode, all of it on channel 16, Relative #1:
 |---|---|---|
 | Encoders 1–4 | CC 1–4 | Slots 1–4 of the OLED page |
 | Encoder 5 | CC 5 | Machine on the focused channel |
-| Encoder 6 | CC 6 | Kit on the focused channel |
+| Encoder 6 | CC 6 | Kit on the focused channel; on DRUMS, the selected pad |
+| Encoders 7, 8 | CC 7, 8 | Volume, pan of the shown channel |
 | Encoders 9–12 | CC 9–12 | Slots 5–8 |
+| Encoders 13, 14 | CC 13, 14 | Delay, reverb send of the shown channel |
+| Encoder 15 | CC 15 | Tone of the shown machine (cutoff, decay, ...) |
 | Encoder 16 | CC 16 | Master volume, from any view. Opens the master page. |
-| Number buttons 1–15 | notes 52–66 | Focus that channel |
+| Number buttons 1–15 | notes 52–66 | Focus that channel; with MUTE / SOLO / COPY held, mute, solo or copy the shown channel there |
 | Number button 16 | note 67 | Panic |
 | Top pads 1–4 | notes 36–39 | Master delay, reverb, chorus, drive |
+| Top pads 5, 6 | notes 40, 41 | Hold: MUTE, SOLO |
+| Top pad 7 | note 42 | Hold 1 s: save over the current set |
 | Top pad 8 | note 43 | Master volume page |
 | Bottom pads 1–3 | notes 44–46 | Machine pages |
 | Bottom pad 4 | note 47 | MIX on every machine |
+| Bottom pad 5 | note 48 | Hold: COPY |
+| Bottom pads 6, 7 | notes 49, 50 | Previous, next set |
 | Bottom pad 8 | note 51 | Audition the focused machine |
 
 Relative #1 means 64 is no change, 65 is +1, 63 is −1. The constant is `kRelativeEncoding`. The full Arturia template, including the note names Arturia shows an octave away from the Octatrack, is in the setup doc.
@@ -235,6 +251,16 @@ Simulator keys, same events:
 
 The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject notes and CCs on the focused channel so the engine can be tried with no hardware. Space plays note 36. `a`–`k` play a keyboard from note 48. `1`–`8` pick a slot, `-` and `=` change it, `p` changes page, `c` swaps between the first two channels.
 
+### Mutes, holds and the other BeatStep Pro controls
+
+`Synth` keeps `muteMask_` and `soloMask_` (bit per channel). `audible()` is false when muted, or when any solo is on and this channel isn't soloed. A silent channel is still rendered and discarded, so it comes back mid-note and its effect tails ring out. Mutes are not saved; `Console::applySet` posts `ClearMutes`.
+
+Top pads 5-7 (notes 40-42) and bottom pad 5 (48) set hold bits (`setHold`, released by note-off). Number buttons check MUTE, then SOLO, then COPY before focusing. COPY is `Synth::copyChannel` on the audio side (machine, values or all pads, strip). SAVE is timed by the console (`serviceSaveHold`, 1 s) and saves over `setSlot_`, the set loaded or saved last. Bottom pads 6/7 (49, 50) add to `setStep_`; `Console::servicePrograms` takes it and loads the next set that `recallSet` finds (the DEMO counts). Notices raised from the play screen return to it (`back_`).
+
+Encoders 7, 8, 13, 14 (`nudgeStrip`) edit the shown channel's volume, pan, delay and reverb send and show its MIX page; encoder 15 (`nudgeTone`) edits a per-machine tone parameter (table in `Synth::nudgeTone`) and shows its page.
+
+The screen draws a strip of 15 cells at the bottom of every parameter page (`drawStrip`): filled has a machine, outline is silent, bright for 80 ms after a hit; a muted channel's number is in reverse video.
+
 ## Storage
 
 `Storage` (`src/core/storage.h`) is a file name in and out. `SdStorage` puts files in `SD:/drumbox/`. `FileStorage` puts them in `~/.drumbox/`.
@@ -244,15 +270,17 @@ The extra piano keys in `KeyboardController` (`src/desktop/main.cpp`) inject not
 | `state_a.bin`, `state_b.bin` | Autosave of all 15 channels and the master effects. The newer file whose CRC matches is loaded at boot. |
 | `set_01.bin` … `set_16.bin` | Named sets. Also loaded by program change on channel 16. |
 | `kit_01.bin` … `kit_64.bin` | One channel: machine, parameters, and the channel strip. Also loaded by program change on that channel. |
-| `proj_01.bin` … `proj_08.bin` | A project: name, the state (with master volume and drum map), all 16 sets and all 64 kits, each stored as its own set or kit file image behind a 16-bit length (0 = empty slot). About 19 KB; `kProjectBytes` is 24 KB. Kind 3. |
+| `proj_01.bin` … `proj_08.bin` | A project: name, the state (with master volume and drum map), all 16 sets and all 64 kits, each stored as its own set or kit file image behind a 16-bit length (0 = empty slot). About 19 KB without DRUMS; `kProjectBytes` is 128 KB. Kind 3. |
 
-A project load writes every set and kit slot that differs from the cache onto the card, and empties the slots the project has empty with a zero-length file (it reads as empty). Then it applies the state including the master volume. `gProject` and `gProjectFile` in `console.cpp` are static: together about 41 KB, too big for the kernel stack. File names stay 8.3 (`proj_01`), since FatFs may not have long names.
+A project load writes every set and kit slot that differs from the cache onto the card, and empties the slots the project has empty with a zero-length file (it reads as empty). Then it applies the state including the master volume. `gProject` and `gProjectFile` in `console.cpp` are static: together about 230 KB, far too big for the kernel stack. `SetData` is about 4.9 KB since `KitData` carries 16 `DrumPad`s; a few on a console function's stack are fine, but don't add arrays of them there. File names stay 8.3 (`proj_01`), since FatFs may not have long names.
 
 Autosave waits until values have been still for 3 seconds, and writes at least every 30 seconds while they keep moving, so an Octatrack p-lock stream does not thrash the card. While the clock master's transport is running (start or continue, until stop, or until it has been silent for a second), autosave waits: an SD write stalls the main loop, and the main loop forwards the clock. It writes on stop, or every 5 minutes as a safety net during a long song. A power cut mid-song can lose up to those 5 minutes of edits. Writes happen on the main loop, then `f_sync`. A torn write loses that copy; the other autosave file remains.
 
 The on-disk image is magic `DRBX`, version, kind, sequence, payload length, payload, CRC32. The version is 2. Version 1 files (before the master volume) still load, and their master byte, which they wrote as 0, becomes the 0 dB default. Firmware older than version 2 rejects version 2 files, so going back to an older image means its autosave starts from defaults. It is little-endian and packed by `src/core/preset.cpp`. Do not `fwrite` the structs. Old saves with 8 channels, without the channel strip, and with four or five mix bytes (before drive, before pan) still load; the missing strip bytes take their defaults, so pan comes up centred. Sets with 16 FX bytes (before SYNC) load with SYNC off. Missing trailing parameters take the machine defaults.
 
-Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Set slot 16 holds the built-in DEMO set (`factorySet`): SID on 1, 303 on 2, 808 on 3-15, drum map channel 10 onto 3, so a BeatStep Pro at its factory channels plays it. `Console::recallSet` falls back to it; a project save does not include it. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
+DRUMS pads ride behind the fixed part: a set is name, 15 kits, FX, then for each DRUMS channel one channel byte and 16 × 17 pad bytes; a DRUMS kit file is the kit plus the 272 pad bytes. Older firmware sees the wrong size and rejects such a file instead of misreading it. The header's payload length is 32 bits now: the old reserved word at offset 14 is the high half (always 0 below 64 KB, so every older file reads the same). `kPresetBytes` is 8 KB.
+
+Factory kits fill empty slots until you save over them: METAL in 1–16, 808 in 17–28, EFM DR in 29–40. A saved file in that slot wins. Set slot 16 holds the built-in DEMO set (`factorySet`): SID on 1, 303 on 2, a DRUMS kit on 10 (no drum map), so a BeatStep Pro at its factory channels plays it. `Console::recallSet` falls back to it; a project save does not include it. Kit load on a channel lists kits for the machine already there. An empty channel lists every kit, and loading one installs that kit's machine. Encoder 6 walks the same list.
 
 ## Changing the code
 
