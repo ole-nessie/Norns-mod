@@ -6,7 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Branch `bsp-and-storage` is the one to build. `main` is the older kick and SID snapshot.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. Everything from the 2026-12-06 session below is tested offline only, not yet on the hardware.
+- Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed the 2026-12-06 features below on the hardware too.
 
 ## Last session (2026-12-06)
 
@@ -18,6 +18,8 @@ One commit each, so any of them can be reverted alone:
 - **Program change** (`86ec17a`): on channel 16 loads set N+1; on channels 1-15 loads kit N+1 onto that channel, machine included. MIDI waits (at most 50 ms) until the new sound is in, so a pattern's first notes play the new sound. All sets and kits are cached in RAM at boot (`PresetCache`), so the switch and encoder 6 never read the card.
 - **Kernel stack** (`bce5bce`): the machine pool and MIDI queues are static members now. CKernel on main()'s 128 KB stack went from about 92 KB to 48 KB.
 - **Timed MIDI** (`09765af`): USB and DIN messages carry their arrival time; each plays one audio chunk later at its own sample. Fixed 2.7 ms latency instead of 0-2.7 ms jitter.
+
+- **User manual** (`docs/manual.html`): one self-contained page with a drawing of the BeatStep Pro, the norns panel, screens rendered by the firmware's own drawing code, every machine's parameters, mix, sets, Octatrack and MIDI reference. Sources and how to rebuild are in `docs/manual-src/`.
 
 Earlier the same day: pan per channel, autosave waits while playing, CPU and limiter meters on the MASTER page, one machine list, `tests/core_tests.cpp`. On 2026-12-05: master volume and limiter.
 
@@ -45,6 +47,8 @@ ctest --test-dir build   # tests/core_tests.cpp
 ```
 
 ## Gotchas
+
+- `docs/manual.html` is generated: edit `docs/manual-src/template.html` (or the diagrams in `build.py`), then `python3 docs/manual-src/build.py docs/manual-src docs/manual.html`. Screens come from `screens.cpp` (compiled against `src/core`, writes `.raw` files) turned into `screens.json`; rerun it only when the screen drawing changes. When a control or parameter changes, update the manual too.
 
 - Firmware from before save version 2 rejects version 2 files. Going back to an older image starts that image from defaults, and its saved sets don't show.
 - Sets are recognised by their size: strip of 4, 5 or 6 bytes and 16 or 17 FX bytes. Append new bytes at the end of the strip or the FX block and add the old size to `decodeSet`/`decodeKit`. Never reuse a stored byte.

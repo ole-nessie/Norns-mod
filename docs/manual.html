@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drumbox user manual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a printed instrument manual, calm and exact
+   IDEA the front-panel map in a synth manual: the hardware drawn, every control named on it
+   PICTURE the BeatStep Pro as it sits on the desk, each control coloured by what it does
+   COLOUR white paper, black ink, the device in its own black; four function colours (edit, choose, sound, master)
+   TYPE IBM Plex Sans Condensed for headings and labels, IBM Plex Sans for text
+   LAYOUT title and legend across the top, the BeatStep Pro full width, then sections with screens beside their text; one column on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#16171a,#ececee);--soft:light-dark(#55585e,#a6a9b0);--rule:light-dark(#dcdde0,#2c2e33);--panel:light-dark(#f4f4f5,#1b1c1f);--edit:light-dark(#1f63d6,#6aa6ff);--nav:light-dark(#b26b00,#f0b44c);--sound:light-dark(#0f8a55,#5ccf95);--master:light-dark(#d02f2f,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:32px;font-weight:700;margin-bottom:14px}
+h3{font-size:20px;font-weight:600;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit;text-underline-offset:3px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:clamp(28px,4vw,48px) 0 18px}
+.lede{font-size:18.5px;max-width:62ch;margin:14px 0 18px;color:var(--soft)}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 20px;padding:0;list-style:none}
+.facts b{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:26px;display:block;line-height:1}
+.facts span{color:var(--soft);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:15px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.devbox{overflow-x:auto;margin:14px 0 6px}
+.dev{display:block;width:100%;min-width:900px;height:auto;font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif}
+.devbox.small .dev{min-width:560px;max-width:820px}
+figcaption{color:var(--soft);font-size:14.5px;margin-top:6px}
+nav.toc{position:sticky;top:0;z-index:2;background:var(--bg);border-block:1px solid var(--rule);margin-top:26px}
+nav.toc .wrap{display:flex;gap:4px 18px;overflow-x:auto;padding-block:10px;white-space:nowrap}
+nav.toc a{text-decoration:none;color:var(--soft);font-size:15px;flex:none;padding:6px 0}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink);text-decoration:underline}
+section{padding:clamp(30px,4vw,54px) 0;border-bottom:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 44px;align-items:start}
+.shot{margin:0}
+.shot img{display:block;width:100%;max-width:512px;height:auto;border-radius:8px;border:6px solid #0d0e10;image-rendering:pixelated}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+ol.parts{padding-left:22px;margin:0 0 12px}
+ol.parts li{margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 16px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:7px 10px 7px 0}
+td{border-bottom:1px solid var(--rule);padding:7px 10px 7px 0;vertical-align:top}
+td.k,th.k{white-space:nowrap;font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
+.edit{background:var(--edit)}.nav{background:var(--nav)}.sound{background:var(--sound)}.master{background:var(--master)}
+.machines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:8px 40px}
+.machine h3{margin-top:18px}
+.machine p{color:var(--soft);font-size:15px;margin-bottom:6px}
+.params{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 14px;font-size:15px;margin:0 0 6px}
+.params dt{font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600}
+.params dd{margin:0}
+.params .pg{grid-column:1/-1;color:var(--soft);font-size:13.5px;margin-top:6px}
+.note{background:var(--panel);border-radius:10px;padding:14px 18px;margin:12px 0;max-width:78ch}
+.note p:last-child{margin:0}
+kbd{font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:0 6px;background:var(--panel);white-space:nowrap}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0 0 12px;max-width:78ch}
+.steps li{counter-increment:s;position:relative;padding:0 0 10px 38px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;display:grid;place-items:center}
+footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){h2{font-size:27px}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft);font-weight:400;font-family:"IBM Plex Sans",sans-serif;white-space:normal}.stack td:empty{display:none}}
+@media print{nav.toc{display:none}section{break-inside:avoid-page}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="wrap">
+  <h1>Drumbox user manual</h1>
+  <p class="lede">A fifteen-channel drum and synth module that runs on norns. The Octatrack plays it, a BeatStep Pro edits it, and the sound comes out of the norns outputs.</p>
+  <ul class="facts">
+    <li><b>15</b><span>channels, one machine each</span></li>
+    <li><b>8</b><span>machines</span></li>
+    <li><b>16</b><span>sets</span></li>
+    <li><b>64</b><span>kits</span></li>
+    <li><b>4</b><span>master effects</span></li>
+  </ul>
+  <ul class="legend" aria-label="Colour key">
+    <li><i class="edit"></i>Edits what is on the screen</li>
+    <li><i class="nav"></i>Chooses what is on the screen</li>
+    <li><i class="sound"></i>Changes or plays the sound</li>
+    <li><i class="master"></i>Master volume and panic</li>
+  </ul>
+  <figure class="shot" style="margin-top:16px">
+    <div class="devbox"><svg viewBox="0 0 1200 600" role="img" aria-label="BeatStep Pro in Control Mode: what each encoder, number button and pad does in the drumbox" class="dev">
+<rect x="8" y="8" width="1184" height="584" rx="20" fill="#1c1d20" stroke="#34363b" stroke-width="2"/>
+<g opacity=".55">
+<circle cx="80" cy="92" r="34" fill="#2b2d31" stroke="#45474d" stroke-width="2"/>
+<line x1="80" y1="92" x2="80" y2="64" stroke="#8a8d93" stroke-width="3" stroke-linecap="round"/>
+<rect x="40" y="160" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="84" y="160" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="40" y="200" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="84" y="200" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="40" y="240" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="84" y="240" width="36" height="24" rx="5" fill="#2b2d31" stroke="#45474d"/>
+<rect x="34" y="300" width="26" height="26" rx="13" fill="#2b2d31" stroke="#45474d"/>
+<rect x="66" y="300" width="26" height="26" rx="13" fill="#2b2d31" stroke="#45474d"/>
+<rect x="98" y="300" width="26" height="26" rx="13" fill="#2b2d31" stroke="#45474d"/>
+</g>
+<rect x="40" y="380" width="80" height="34" rx="6" fill="#2b2d31" stroke="#e9e9ea" stroke-width="2"/>
+<text x="80" y="402" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">CNTRL/SEQ</text>
+<text x="80" y="436" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">Press for</text>
+<text x="80" y="452" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">Control Mode</text>
+<text x="80" y="520" font-size="11" font-weight="400" fill="#8a8d93" text-anchor="middle">Transport and</text>
+<text x="80" y="535" font-size="11" font-weight="400" fill="#8a8d93" text-anchor="middle">sequencer keys</text>
+<text x="80" y="550" font-size="11" font-weight="400" fill="#8a8d93" text-anchor="middle">work as usual</text>
+<text x="232" y="86" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">Encoders</text>
+<text x="232" y="101" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">1–8</text>
+<text x="232" y="206" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">Encoders</text>
+<text x="232" y="221" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">9–16</text>
+<circle cx="300.0" cy="78" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="300.0" y1="78" x2="312.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="270.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">1</text>
+<text x="300.0" y="122" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 1</text>
+<text x="300.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">upper row</text>
+<circle cx="412.0" cy="78" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="412.0" y1="78" x2="424.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="382.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">2</text>
+<text x="412.0" y="122" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 2</text>
+<text x="412.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">upper row</text>
+<circle cx="524.0" cy="78" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="524.0" y1="78" x2="536.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="494.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">3</text>
+<text x="524.0" y="122" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 3</text>
+<text x="524.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">upper row</text>
+<circle cx="636.0" cy="78" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="636.0" y1="78" x2="648.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="606.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">4</text>
+<text x="636.0" y="122" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 4</text>
+<text x="636.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">upper row</text>
+<circle cx="748.0" cy="78" r="24" fill="#2b2d31" stroke="#5ccf95" stroke-width="3"/>
+<line x1="748.0" y1="78" x2="760.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="718.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">5</text>
+<text x="748.0" y="122" font-size="14" font-weight="700" fill="#5ccf95" text-anchor="middle">Machine</text>
+<text x="748.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">on this channel</text>
+<circle cx="860.0" cy="78" r="24" fill="#2b2d31" stroke="#5ccf95" stroke-width="3"/>
+<line x1="860.0" y1="78" x2="872.0" y2="64" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="830.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">6</text>
+<text x="860.0" y="122" font-size="14" font-weight="700" fill="#5ccf95" text-anchor="middle">Kit</text>
+<text x="860.0" y="138" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">for this machine</text>
+<circle cx="972.0" cy="78" r="24" fill="#2b2d31" stroke="#4a4d53" stroke-width="2"/>
+<line x1="972.0" y1="78" x2="984.0" y2="64" stroke="#5c5f66" stroke-width="3" stroke-linecap="round"/>
+<text x="942.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">7</text>
+<text x="972.0" y="122" font-size="14" font-weight="400" fill="#6d7077" text-anchor="middle">not used</text>
+<circle cx="1084.0" cy="78" r="24" fill="#2b2d31" stroke="#4a4d53" stroke-width="2"/>
+<line x1="1084.0" y1="78" x2="1096.0" y2="64" stroke="#5c5f66" stroke-width="3" stroke-linecap="round"/>
+<text x="1054.0" y="60" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">8</text>
+<text x="1084.0" y="122" font-size="14" font-weight="400" fill="#6d7077" text-anchor="middle">not used</text>
+<circle cx="300.0" cy="198" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="300.0" y1="198" x2="312.0" y2="184" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="270.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">9</text>
+<text x="300.0" y="242" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 5</text>
+<text x="300.0" y="258" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">lower row</text>
+<circle cx="412.0" cy="198" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="412.0" y1="198" x2="424.0" y2="184" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="382.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">10</text>
+<text x="412.0" y="242" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 6</text>
+<text x="412.0" y="258" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">lower row</text>
+<circle cx="524.0" cy="198" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="524.0" y1="198" x2="536.0" y2="184" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="494.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">11</text>
+<text x="524.0" y="242" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 7</text>
+<text x="524.0" y="258" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">lower row</text>
+<circle cx="636.0" cy="198" r="24" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/>
+<line x1="636.0" y1="198" x2="648.0" y2="184" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="606.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">12</text>
+<text x="636.0" y="242" font-size="14" font-weight="700" fill="#6aa6ff" text-anchor="middle">Slot 8</text>
+<text x="636.0" y="258" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">lower row</text>
+<circle cx="748.0" cy="198" r="24" fill="#2b2d31" stroke="#4a4d53" stroke-width="2"/>
+<line x1="748.0" y1="198" x2="760.0" y2="184" stroke="#5c5f66" stroke-width="3" stroke-linecap="round"/>
+<text x="718.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">13</text>
+<text x="748.0" y="242" font-size="14" font-weight="400" fill="#6d7077" text-anchor="middle">not used</text>
+<circle cx="860.0" cy="198" r="24" fill="#2b2d31" stroke="#4a4d53" stroke-width="2"/>
+<line x1="860.0" y1="198" x2="872.0" y2="184" stroke="#5c5f66" stroke-width="3" stroke-linecap="round"/>
+<text x="830.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">14</text>
+<text x="860.0" y="242" font-size="14" font-weight="400" fill="#6d7077" text-anchor="middle">not used</text>
+<circle cx="972.0" cy="198" r="24" fill="#2b2d31" stroke="#4a4d53" stroke-width="2"/>
+<line x1="972.0" y1="198" x2="984.0" y2="184" stroke="#5c5f66" stroke-width="3" stroke-linecap="round"/>
+<text x="942.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">15</text>
+<text x="972.0" y="242" font-size="14" font-weight="400" fill="#6d7077" text-anchor="middle">not used</text>
+<circle cx="1084.0" cy="198" r="24" fill="#2b2d31" stroke="#ff6b6b" stroke-width="3"/>
+<line x1="1084.0" y1="198" x2="1096.0" y2="184" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/>
+<text x="1054.0" y="180" font-size="11" font-weight="600" fill="#8a8d93" text-anchor="end">16</text>
+<text x="1084.0" y="242" font-size="14" font-weight="700" fill="#ff6b6b" text-anchor="middle">Master vol</text>
+<text x="1084.0" y="258" font-size="11.5" font-weight="400" fill="#b9bbc0" text-anchor="middle">0.5 dB a click</text>
+<text x="232" y="299" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">Number</text>
+<text x="232" y="314" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">buttons</text>
+<rect x="250" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="272" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">1</text>
+<rect x="306" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="328" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">2</text>
+<rect x="362" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="384" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">3</text>
+<rect x="418" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="440" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">4</text>
+<rect x="474" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="496" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">5</text>
+<rect x="530" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="552" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">6</text>
+<rect x="586" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="608" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">7</text>
+<rect x="642" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="664" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">8</text>
+<rect x="698" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="720" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">9</text>
+<rect x="754" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="776" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">10</text>
+<rect x="810" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="832" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">11</text>
+<rect x="866" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="888" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">12</text>
+<rect x="922" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="944" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">13</text>
+<rect x="978" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="1000" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">14</text>
+<rect x="1034" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#f0b44c" stroke-width="2"/>
+<text x="1056" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">15</text>
+<rect x="1090" y="286" width="44" height="26" rx="5" fill="#2b2d31" stroke="#ff6b6b" stroke-width="2"/>
+<text x="1112" y="304" font-size="12" font-weight="600" fill="#e9e9ea" text-anchor="middle">16</text>
+<path d="M250 322 v8 H1078 v-8" fill="none" stroke="#f0b44c" stroke-width="2"/>
+<text x="664.0" y="348" font-size="14" font-weight="700" fill="#f0b44c" text-anchor="middle">Show channel 1–15 on the screen</text>
+<text x="1112" y="348" font-size="14" font-weight="700" fill="#ff6b6b" text-anchor="middle">Panic</text>
+<text x="232" y="412" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">Pads,</text>
+<text x="232" y="427" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">top row</text>
+<text x="232" y="507" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">Pads,</text>
+<text x="232" y="522" font-size="12" font-weight="400" fill="#8a8d93" text-anchor="end">bottom row</text>
+<rect x="250.0" y="378" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="300.0" y="416" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Delay</text>
+<text x="300.0" y="436" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">effect page</text>
+<rect x="362.0" y="378" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="412.0" y="416" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Reverb</text>
+<text x="412.0" y="436" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">effect page</text>
+<rect x="474.0" y="378" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="524.0" y="416" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Chorus</text>
+<text x="524.0" y="436" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">effect page</text>
+<rect x="586.0" y="378" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="636.0" y="416" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Drive</text>
+<text x="636.0" y="436" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">effect page</text>
+<rect x="698.0" y="378" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="810.0" y="378" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="922.0" y="378" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="1034.0" y="378" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="1084.0" y="416" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Master</text>
+<text x="1084.0" y="436" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">volume page</text>
+<rect x="250.0" y="476" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="300.0" y="514" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Page 1</text>
+<text x="300.0" y="534" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">machine</text>
+<rect x="362.0" y="476" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="412.0" y="514" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Page 2</text>
+<text x="412.0" y="534" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">machine</text>
+<rect x="474.0" y="476" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="524.0" y="514" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Page 3</text>
+<text x="524.0" y="534" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">machine</text>
+<rect x="586.0" y="476" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #f0b44c 20%, #1c1d20)" stroke="#f0b44c" stroke-width="2"/>
+<text x="636.0" y="514" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Mix</text>
+<text x="636.0" y="534" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">vol · pan · sends</text>
+<rect x="698.0" y="476" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="810.0" y="476" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="922.0" y="476" width="100" height="84" rx="10" style="fill:#232529" stroke="#34363b" stroke-width="2"/>
+<rect x="1034.0" y="476" width="100" height="84" rx="10" style="fill:color-mix(in srgb, #5ccf95 20%, #1c1d20)" stroke="#5ccf95" stroke-width="2"/>
+<text x="1084.0" y="514" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">Audition</text>
+<text x="1084.0" y="534" font-size="11.5" font-weight="400" fill="#d4d5d8" text-anchor="middle">hold to play</text>
+</svg></div>
+    <figcaption>The BeatStep Pro in Control Mode. The eight blue encoders match the eight cells on the screen: the top row edits the upper row, the bottom row the lower row. On a phone, scroll the picture sideways.</figcaption>
+  </figure>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+  <a href="#start">Start</a><a href="#screen">The screen</a><a href="#bsp">BeatStep Pro</a><a href="#norns">norns keys</a><a href="#machines">Machines</a><a href="#mix">Mix and effects</a><a href="#save">Sets and kits</a><a href="#octatrack">Octatrack</a><a href="#midi">MIDI reference</a><a href="#setup">Controller setup</a><a href="#trouble">Troubleshooting</a>
+</div></nav>
+
+<main>
+<section id="start"><div class="wrap two">
+  <div>
+    <h2>Start</h2>
+    <ol class="steps">
+      <li>Copy everything in <code>dist/sdcard/</code> onto the FAT boot partition of the norns SD card and boot.</li>
+      <li>Plug the Octatrack's MIDI out into a USB MIDI interface, and the interface into the norns. Plug the BeatStep Pro in on its own USB cable. Up to four USB MIDI devices work at once; DIN MIDI in works too.</li>
+      <li>Take audio from the norns outputs. Use the master volume (encoder 16) to set the level for your sound card.</li>
+      <li>On the BeatStep Pro press <kbd>CNTRL/SEQ</kbd> to enter Control Mode. It must hold the drumbox template (see <a href="#setup">Controller setup</a>).</li>
+      <li>Press play on the Octatrack. Tracks on MIDI channels 1–15 play the machine on that channel.</li>
+    </ol>
+    <p>Your last sound comes back at power-up: the drumbox saves itself a few seconds after you stop turning knobs, and on stop while a song plays.</p>
+  </div>
+  <div class="note">
+    <p><b>The idea in one line.</b> Each MIDI channel from 1 to 15 holds one machine, like one Octatrack track per drum. The screen shows one channel at a time, eight parameters to a page, and both controllers edit whatever the screen shows.</p>
+    <p><b>Channel 16</b> belongs to the BeatStep Pro's knobs and buttons and never plays a sound.</p>
+    <p><b>At first boot</b> channel 1 is EFM DR and channel 2 is SID; the rest are empty until you give them a machine.</p>
+  </div>
+</div></section>
+
+<section id="screen"><div class="wrap">
+  <h2>The screen</h2>
+  <div class="two">
+    <figure class="shot"><img src="data:image/png;base64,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" alt="Play screen: channel 2, SID 6581, SYN page, WAVE highlighted showing SAW"><figcaption>The play screen. Channel 2 holds SID, showing its first page.</figcaption></figure>
+    <div>
+      <ol class="parts">
+        <li><b>Channel and machine.</b> <i>CH2 SID 6581</i>. After a kit load the kit's name shows here until you turn a knob.</li>
+        <li><b>Page name</b> at the right: SYN, AMP, FILT, ENV, or MIX.</li>
+        <li><b>Activity square</b> in the corner flashes on every incoming MIDI message.</li>
+        <li><b>Eight cells</b> in two rows of four. Each shows a parameter name, its value, and a bar for 0–127.</li>
+        <li><b>The highlighted cell</b> is the last one you edited. The norns K2/K3 move the highlight and E3 turns it.</li>
+      </ol>
+      <p>A CC from the Octatrack on a machine channel brings that channel and page to the screen, so you can watch a p-lock land. Notes never move the screen.</p>
+    </div>
+  </div>
+  <div class="shots" style="margin-top:22px">
+    <figure class="shot"><img src="data:image/png;base64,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EAAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAILEA3rx+deHli+etxz1l3vLZ1r8/+roiGHW9o+KfuZyjyFZHmdvzbvEnAAIgAAIgAAIgAAIgAAIgAAIoJIDzNTyYnjJv+Wzr3x99XRGMut5R8c9czlFkq6PM7Xm3+C81Aoj4/ajvjS6neu8mopeU+fyj6qh1xFmxrt0jdZ8tBEAABEAABEAABEAABEAABEAAnXPoPb8f9b3R5VSf34yYJ818/lF11JpzqljX7pG6z5ZTNuuOentnhxHAzOvduUdvlGwEYARAAARAAARAAARAAARAAARAAARw+JzvqHdyK+YAZl7vznP68mRyAHIABUYAo36febVktt5lRC9y1ZXARgBGAARAAARAAARAAARAAARAAARAAHIAh8+rVtkvJdv8csQ88qp7AckByAEYARxg14hVl5l7NzNXmR7Vi6yyEtgIwAjAFBABEAABEAABEAABEAABEAAByAFMm1+L2Hcl8/zmzH1mjppHrrIXkByAHIAcAEsv27uxcni9tr3zqmwjAAIgAAIgAAIgAAIgAAIgAAIggNI5gOrzdBXnhf0/gLpte+d9meQADngro2flZ/SuotlWpUb05kZdY7Zyqo8AIu6R6rGt/ozKVhcEQAAEQAAEQAAEQAAEQAAEQACT38vu2fsl+v8KZNuXJmI+d9Q1Ziuneg4g4h6pHtvqz6hsdXFatbIBAAQAACAAAAABAAABiAIAEAAAgAAAAAQAACCAGH58/3bh08cP145nlrMqo+LQU446uj0OrfER2/ztNlsdEYAbgAAIQPsnAAJwAxAAAWj/BDCZ8zX/lZnlrMqoOPSUo45uj0NrfMQ2f7vNVkenKja+dv6ocnbrac4sRx3lGY1p//PbbeY6IgA3AAEQgPZPAATgBiAAAtD+CSDhfNy180eVs9tc88xy1FGefIz2P7/dZq4jIwBvQaTode721krEmz/af852awRAAARAAARAAARAAARAAARAAHIAcgDmnYfnKlZdByAHkOeZ09pu5QA2XWVnBPCw0Zv6GtsbFc887dZKYAIgAAIgAAIgAAIgAAIgAAKwF5C9gDbMAYyaM1V32n+VdmsvIG8BbT0CiHizZee60/7zt1tvAREAARAAARAAARAAARAAARCAdQDWAWyYA4h4t33nutP+87db6wCMAIwA1JH2v0jMjQDcAARAANo/ARCAG4AACED7JwACkAOQAzjkfO+ki23mdisH8MBsu5XA68VWHYmt9m8lsBvADaCOxFb7JwA3gBtAHYmt9m8vIHsBLR9bdSS22r+9gAAAB0MAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAAIAAAwDEC+Prl84X3796uenz/5P7C3d3j6OPWitkh/jPrrnr8Z7ZV7X+95xUBEAABEAABEAABEAABEAABEMAfBHD+vuU5x2UarTfADvGfWXfV4z+zrWr/6z2vjACMAIwAjACMAIwACIAACIAACIAACMANQAAEoP0TgByAOVA5ADkA7V8OAABgJTAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAgAAAAAQAAPid/wHHu9l+VpfJjwAAAABJRU5ErkJggg==" alt="EFM DR channel showing the kit name EFM SD in the header"><figcaption>After a kit load, the header shows the kit name.</figcaption></figure>
+    <figure class="shot"><img src="data:image/png;base64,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" alt="MIX page with DLY, REV, CHO, DRV, VOL and PAN"><figcaption>MIX: the four effect sends, volume and pan.</figcaption></figure>
+    <figure class="shot"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEACAIAAABK8lkwAAAKyUlEQVR42u3dMW7cRhSA4T1BAt9B7mSoD3yFIDlEmiRNcgw3geEiyA3cGnDj3oAPohO48AGywCJGmk2W4rw37w0/4SsIQ1ppSe7+HA65Pn3z7bOvvnx+vHj/7u215X9//7WfvfY9md/fxV9//nHx+2+/7vnZa8uz/rZRv3fr87rlZ2c9TuV13v21k7mNVtrWJwEQAAEQAAEQAAEQAAEQAAE4agDO763/69oD3fI9md/fxXnbf7XnZ6+Z9beN+r1bn9ctPzvrcSqv8+6vncxttNK2Po06Eo84ot86Cul+5FLhKCNiJJH5vCo/zp7voc4+M+u1ef/i/uLu7vmeZQEQAAEQAAEQAAEQAAEQAAE4bABGnYuPOKe/dR6i+7nLCucZI+YSMp9X5cfZ8z3U2WdmvTbP791D7BoBuAqozlVAox4/+sgo4u/sOAKots6NAOLWecTvKnEKSAAEQAAEQAAEQAAEQAAEQAA6B2DUuXX3AdS81n7PddDV5gC2nk+vPJdQYZ2bA4hb5xG/q80cwNZlI4D8O4Ez75CcdQRd+U5gI4C1RwARj9/mFJAACIAACIAACIAACIAACIAAVA1AxBzAVuYA8j8LKPMzUmadQ6/8WUDmANaeA4h4fPcBGAGE3LU46mg38+7oalcBGQEYATgFJAACIAACIAACIAACIAACIAAHnANwH0D+ecyI+YPMz6iJPrc+67ywOQBzAEvNAWR+GqgRQM0rczKP6FcdAVTYvl47RgACIAACIAACIAACIAACIAACYA7gCefizQH0mgOYdY9CtfO53T8j3hyAOYBdcwBb7+bNPKIfdRdx5SOX6DtURx3FR48AZq2fzKutjADyX0cVXlOlRwACIAACIAACIAACIAACIAACcNQA7Pncnsz/E7j7fEDmZ9SMOo8fPQcwa/1k3m9hDiD/dVThNdVmDgCA4xAAAAEAQAAAEAAABAAAAQBAAADoGYCXL7+7eHh4sGzZsmXLx1kWAMuWLVsWACvFsmXLlg8VgAdfvnz58nXIL5PAAK4CAkAAABAAAAQAAAEAQAAAEAAAFg7ALz//dPHjD99vXd7zmLf87Na/P/p5RRj1d2Zuu8ztWG39Z25H+3/c/tZlOwqAF4AACID9XwAEwAtAAARAAARgYADOv+/J9jzmLT+79e+Pfl4RRv2dmdsucztWW/+Z29H+H7e/ddmOqSOAPf8ecSS49eimwhHlqPUf/TiZR6DVjvozn++s19eq+3/08632ehQAARAAARAAARAAARAAARAAAQiaA9jz7xHngree36xwTnnU+o9+nMxz0NXO+2c+31mvr1X3/+jnW+31OO1GsC5HpkYAvUYA1bZL5oh21AjYCMAIQAAEQAAEQAAEQAAEQAAEQAAEYGAAupybNgfQaw6g2nbJnNMaNQdmDsAcgBHA4DshKxwBdbyDetSRrBGA/b/aCKDjnfACIAACIAACIAACIAACIAACIAAHnwOo9vknEX/nrM+QGXUu2xyA/b/aHEDHz8IyAnAVkKuAFhwBuBPeVUACIAACIAACIAACIAACIAACIADmANwH4D6A5ecAts6vuA/AfQDPjlBCI4BeI4Bq26jjCMCdwPVHALO2kQAIgAAIgAAIgAAIgAAIgAAIwMLnwswB9JoDqLaNOs4BHHn/7zIHMGsblRgBdLyjddYRU+U7GDveCTlrvVUeAXTZ/zP321nrLXo9C4AACIAACIAACIAACIAACIAAJJ8L6/iZNrPOmVb+DJOOn4Uya71VngPosv9n7rez1lv0ej5lbjwA6hAAAAEAQAAAEAAABAAAAQBAAAAQgH98+fx48f7d263Lex4z8+/prto2OoI962HUurWNrFsBEAABEADbyLoVAAEQAAEQAAEY6Pw8n2zPY2b+Pd1V20ZHsGc9jFq3tpF1W24S+Foh9xR41JEXOdvoaEeXEevKNoobja26bgUAARAAARAAAcCbiwAIgAAUOTe65xzcqHOv5Gyjo51fjlhXtlHcfMyq6/ZUucARlXYVRP4VLEZjcUeLt+zDox7Htlhv3QqAAAiAAAiAAAiAAAiAAAiAABQ5Bxdxns510PnXsJuPiTtffMs+POpxbIv11u1pVnUr32VnNLD/KMnoKv+oM/rfj3al1p7RVZd1KwACIAACIAACIAACIAACIAACUPya6OhzauYD9p8nNb+Sf945+t+Pdq/GnvmVLuv2EHcCGwHMvVKFsSOqUVfB2aZj36M6rlsB8AIQAAGwTQVAALwABEAAbFMBKHJudNbnbLhW3efGVJ5TGXUfjG069j2q47o9VT6K9Il9NY9MHS3WHF3Z//O3l08DFQAB8GYhAAIgAAIgAAiAABw8ANU+a9t57bjn63xxnfkV+3/+9vL/AQy4y67j4xz5qH/r+rSe7f+rbpfu61YAvAAEwP5vuwiAF4AACID933YRgKDzaBU+C8jn1cTdM+H/XbD/H227dF+3pyNsbAAEAAABABAAAAQAAAEAQAAAEAAABAAAAQBAAAAQAAAEAAABAEAAABAAAKoE4NPHDxdvXr862vL9i/uLu7vno5a3bhjrzfpfaZta/3NfLwIgAALgDUgABEAABEAAvAEJgAD8RwDOf99hndfXcFtfANab9b/SNrX+575ejACMAIwAHIEaARgBCIAACIA3IAEQAAEQAAGw/wuAADgHag7AHID93xyAOQAA3AkMgAAAIAAACAAAAgCAAAAgAAAUDcCXz48X79+9tZy/bBcEBEAAAARAAAASAnB+D2IiuyDQcgRwyy+45We3/q6Ixxn1vIwAAAEQAAEABEAABABYbA7gll9wy89u/V0RjzPqeZkDAJYdAVQ7cq88kjACAARAAAQAEAABEACg6RxAtXP3lecSzAEAhx4BRB+Vj7r6KOJ5GQEAAiAAAgAIgAAIAHCQOYDo8/Kj7j+IeF7mAIClRgDRd8xGX9VjBAAgAAIACIAACABgDiDts4Bm3WdgDgBgwAgg84g+4tM9jQAAARAAAQAEQAAEADAHEHqNf+b33zI/YQ4AMAJocETv00ABBEAAAARAAABC5wAqnNP3/wEATL4K6JZfsNJVQxFXCtkFAQEQAAABEACA4vcB3PILVrpvIOJeAbsg0HIEYNkIABAAywIACIBlAQCWnwPAHABgBGDZCAAQAMsCAAiAZQEAzAFgDgAwAhh6V/CeJ28EAAiAAAgAIAACIACAOYBS58cjzqGbAwCMABpcFTPqf/gyAgAQAAEABEAABAAwB1D2nPio/+PXHABAoRFAxNF6tSN9IwBAAARAAAABEAABAA4+BxBxvr7auX5zAIARwBPv8jUCABAAAQAQAAEAaDcHsOcaf3MAAIuMALYyAgAQAAEAEAABAGg3B7CVOQCARe4EdhUQgAAIAIAACADAknMA0efxzQEAGAEYAQAIgAAACIAAAOYAzAGYAwCMACwbAQACYFkAAAGwLACAOQDMAQBGAJaNAAABsCwAgABYFgDAHADmAIDSAbAKAAQAAAEAQAAAEAAABAAAAQBAAADoH4BPHz9cvHn9qsvy/Yv7i7u759WW7WqAAAgAgAAIAEDBAJzfT9s5v8+WZVcDjACMAAAEQAAABEAAAMwBmAMAcCMYAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAB1/A39eKbLhKDdVQAAAABJRU5ErkJggg==" alt="Delay page with TIME, FDBK, DTNE, DLEV, SYNC and the incoming tempo 124.0BPM"><figcaption>Delay: the header shows the clock's tempo when one comes in.</figcaption></figure>
+    <figure class="shot"><img src="data:image/png;base64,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" alt="Master page: VOL +6.0, CPU 37 percent, LIMIT -2.5 dB"><figcaption>Master: volume in dB, audio load and limiter.</figcaption></figure>
+    <figure class="shot"><img src="data:image/png;base64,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" alt="Menu with SET SAVE, SET LOAD, KIT SAVE, KIT LOAD, MACHINE, FX"><figcaption>The menu, opened with K1.</figcaption></figure>
+    <figure class="shot"><img src="data:image/png;base64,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" alt="Set save screen with a slot number and a name"><figcaption>Saving a set: E1 slot, E2 letter position, E3 letter.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="bsp"><div class="wrap">
+  <h2>BeatStep Pro</h2>
+  <p>Everything is on MIDI channel 16, in Control Mode. The BeatStep Pro's sequencers keep running in Control Mode, so you can play from them and edit at the same time.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Control</th><th>Does</th><th>Details</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><span class="dot edit"></span>Encoders 1–4</td><td>Slots 1–4</td><td>The upper row of the screen, whatever page is showing.</td></tr>
+      <tr><td class="k"><span class="dot edit"></span>Encoders 9–12</td><td>Slots 5–8</td><td>The lower row. On MIX, encoder 9 is volume and 10 is pan; on the delay page, 9 is SYNC.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Encoder 5</td><td>Machine</td><td>Steps through EFM DR, SID, METAL, 808, FM, FM4, 303, CHORD, empty. The channel's parameters reset when the machine changes.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Encoder 6</td><td>Kit</td><td>Steps through the saved and factory kits for the machine on the channel. An empty channel sees every kit.</td></tr>
+      <tr><td class="k"><span class="dot master"></span>Encoder 16</td><td>Master volume</td><td>0.5 dB a click, from any page. Shows the master page while you turn.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Buttons 1–15</td><td>Show channel 1–15</td><td>Also leaves an effect page.</td></tr>
+      <tr><td class="k"><span class="dot master"></span>Button 16</td><td>Panic</td><td>Releases every held note on every channel. Delay and reverb tails ring on.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Top pads 1–4</td><td>Delay, reverb, chorus, drive</td><td>Opens that master effect's page. The encoders then edit it.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Top pad 8</td><td>Master page</td><td>Master volume, audio load and limiter.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Bottom pads 1–3</td><td>Machine pages 1–3</td><td>A pad past the machine's last page does nothing.</td></tr>
+      <tr><td class="k"><span class="dot nav"></span>Bottom pad 4</td><td>MIX</td><td>The channel strip: sends, volume, pan.</td></tr>
+      <tr><td class="k"><span class="dot sound"></span>Bottom pad 8</td><td>Audition</td><td>Plays the channel on screen while held, at the last note it received.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Encoders are relative: turning never makes a value jump, even after the Octatrack has changed it.</p>
+</div></section>
+
+<section id="norns"><div class="wrap">
+  <h2>norns keys and encoders</h2>
+  <figure class="shot" style="margin:0 0 12px">
+    <div class="devbox small"><svg viewBox="0 0 720 300" role="img" aria-label="norns: the screen in the middle, K1 and E1 on the left, E2, E3, K2 and K3 on the right" class="dev">
+<rect x="8" y="8" width="704" height="284" rx="22" fill="#1c1d20" stroke="#34363b" stroke-width="2"/>
+<rect x="178" y="58" width="364" height="184" rx="8" fill="#0d0e10" stroke="#3a3c41"/>
+<image x="196" y="76" width="328" height="164" preserveAspectRatio="xMidYMid meet" href="data:image/png;base64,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"/>
+<circle cx="92" cy="70" r="15" fill="#2b2d31" stroke="#f0b44c" stroke-width="3"/><text x="92" y="106" font-size="15" font-weight="700" fill="#f0b44c" text-anchor="middle">K1</text><text x="92" y="123" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">menu</text>
+<circle cx="92" cy="168" r="26" fill="#2b2d31" stroke="#f0b44c" stroke-width="3"/><line x1="92" y1="168" x2="105" y2="153" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/><text x="92" y="214" font-size="15" font-weight="700" fill="#f0b44c" text-anchor="middle">E1</text><text x="92" y="231" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">channel</text>
+<circle cx="600" cy="78" r="26" fill="#2b2d31" stroke="#f0b44c" stroke-width="3"/><line x1="600" y1="78" x2="613" y2="63" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/><text x="600" y="124" font-size="15" font-weight="700" fill="#f0b44c" text-anchor="middle">E2</text><text x="600" y="141" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">page</text>
+<circle cx="672" cy="78" r="26" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/><line x1="672" y1="78" x2="685" y2="63" stroke="#e9e9ea" stroke-width="3" stroke-linecap="round"/><text x="672" y="124" font-size="15" font-weight="700" fill="#6aa6ff" text-anchor="middle">E3</text><text x="672" y="141" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">value</text>
+<circle cx="600" cy="186" r="15" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/><text x="600" y="222" font-size="15" font-weight="700" fill="#6aa6ff" text-anchor="middle">K2</text><text x="600" y="239" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">◀ slot</text>
+<circle cx="672" cy="186" r="15" fill="#2b2d31" stroke="#6aa6ff" stroke-width="3"/><text x="672" y="222" font-size="15" font-weight="700" fill="#6aa6ff" text-anchor="middle">K3</text><text x="672" y="239" font-size="12" font-weight="400" fill="#b9bbc0" text-anchor="middle">slot ▶</text>
+</svg></div>
+    <figcaption>The norns panel, simplified. The same colour key as the BeatStep Pro.</figcaption>
+  </figure>
+  <div class="two">
+    <div>
+      <h3>Playing</h3>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Control</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td class="k">K1</td><td>Opens the menu. Press again to leave it.</td></tr>
+          <tr><td class="k">E1</td><td>Channel shown on the screen.</td></tr>
+          <tr><td class="k">E2</td><td>Page. On the effect pages: DLY, REV, CHO, DRV, MASTER.</td></tr>
+          <tr><td class="k">E3</td><td>Value of the highlighted cell.</td></tr>
+          <tr><td class="k">K2 / K3</td><td>Highlight the previous / next cell.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3>The menu</h3>
+      <p>E2 moves through the list, <kbd>K3</kbd> opens an item, <kbd>K2</kbd> goes back, <kbd>K1</kbd> returns to playing.</p>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Item</th><th>What you do there</th></tr></thead>
+        <tbody>
+          <tr><td class="k">SET SAVE</td><td>E1 slot 1–16, E2 letter position, E3 letter. K3 saves.</td></tr>
+          <tr><td class="k">SET LOAD</td><td>E1 slot. K3 loads all fifteen channels and the effects.</td></tr>
+          <tr><td class="k">KIT SAVE</td><td>Saves the channel on screen. E1 slot 1–64, E2/E3 name, K3 saves.</td></tr>
+          <tr><td class="k">KIT LOAD</td><td>E1 walks the kits for this channel's machine. K3 loads.</td></tr>
+          <tr><td class="k">MACHINE</td><td>E3 picks the machine for the channel on screen. K3 sets it.</td></tr>
+          <tr><td class="k">FX</td><td>Jumps to the master delay page. E2 then moves through the effects.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="machines"><div class="wrap">
+  <h2>Machines</h2>
+  <p>Every machine has its sound pages, then a MIX page. VOL on a machine page is the machine's own level; the MIX page volume comes after it. Velocity scales every machine.</p>
+  <div class="machines">
+    <div class="machine"><h3>EFM DR</h3><p>FM drum kit: a swept sine, a modulator and a noise partial. Pitched around note 60. Note-off is ignored.</p>
+      <dl class="params"><dt>MODL</dt><dd>Model: BD, SD, LT, HT, CH, OH, CP, RS</dd><dt>TUNE</dt><dd>Pitch, on top of the note</dd><dt>DEC</dt><dd>Decay</dd><dt>RAMP</dt><dd>Pitch sweep at the start</dd><dt>TONE</dt><dd>Brightness</dd><dt>NOIS</dt><dd>Noise amount</dd><dt>MOD</dt><dd>FM depth</dd><dt>VOL</dt><dd>Level</dd></dl></div>
+    <div class="machine"><h3>808</h3><p>Analog-style drums in the TR-808 tradition. Pitched around note 60. Note-off is ignored.</p>
+      <dl class="params"><dt>MODL</dt><dd>Model: BD, SD, HAT, TOM, CLAP, RIM, BELL</dd><dt>TUNE</dt><dd>Pitch</dd><dt>DEC</dt><dd>Decay</dd><dt>TONE</dt><dd>Tone</dd><dt>SNAP</dt><dd>Snare snap and noise</dd><dt>ATTK</dt><dd>Attack click</dd><dt>ACC</dt><dd>Accent: how much velocity adds</dd><dt>VOL</dt><dd>Level</dd></dl></div>
+    <div class="machine"><h3>METAL</h3><p>Metallic percussion from six operator structures. Pitched around note 60. Note-off is ignored.</p>
+      <dl class="params"><dt>MODL</dt><dd>Structure: FUSE, STAK, SPLT, SHRD, PIPE, BOOM</dd><dt>TUNE</dt><dd>Pitch</dd><dt>COLR</dt><dd>Colour</dd><dt>METL</dt><dd>How metallic</dd><dt>FDBK</dt><dd>Feedback</dd><dt>SWEP</dt><dd>Pitch sweep</dd><dt>DEC</dt><dd>Decay</dd><dt>CRSH</dt><dd>Crush</dd></dl></div>
+    <div class="machine"><h3>SID</h3><p>Monophonic SID-style synth after the Monomachine SID-6581. Note length is the gate. Three pages.</p>
+      <dl class="params"><dd class="pg">SYN</dd><dt>PW</dt><dd>Pulse width</dd><dt>PWAD</dt><dd>Pulse width sweep speed</dd><dt>PWRS</dt><dd>Restart the sweep on each note</dd><dt>WAVE</dt><dd>TRI, SAW, PULS, MIX, NOIS</dd><dt>MOD</dt><dd>OFF, RING, SYNC, R+S against a second oscillator</dd><dt>MSRC</dt><dd>Second oscillator: FIX frequency or follows the NOTE</dd><dt>MFRQ</dt><dd>Its frequency</dd><dt>TUNE</dt><dd>Pitch</dd>
+        <dd class="pg">AMP</dd><dt>ATK HOLD DEC REL</dt><dd>Amp envelope</dd><dt>DIST</dt><dd>Distortion</dd><dt>VOL</dt><dd>Level</dd><dt>PORT</dt><dd>Portamento</dd>
+        <dd class="pg">FILT</dd><dt>BASE</dt><dd>High-pass, relative to the note</dd><dt>WDTH</dt><dd>Distance up to the low-pass</dd><dt>HPQ LPQ</dt><dd>Resonance of each</dd><dt>ATK DEC</dt><dd>Filter envelope</dd><dt>BOFS WOFS</dt><dd>Envelope amount on BASE and WDTH</dd></dl></div>
+    <div class="machine"><h3>FM</h3><p>Two-operator FM, six voices. Note-off releases.</p>
+      <dl class="params"><dd class="pg">SYN</dd><dt>RATIO</dt><dd>Modulator ratio</dd><dt>DTUN</dt><dd>Modulator detune</dd><dt>IDX</dt><dd>Modulation depth</dd><dt>FDBK</dt><dd>Carrier feedback</dd><dt>XMOD</dt><dd>Cross-modulation</dd><dt>TUNE</dt><dd>Pitch</dd><dt>GLID</dt><dd>Glide</dd><dt>VOL</dt><dd>Level</dd>
+        <dd class="pg">ENV</dd><dt>ATK DEC SUS REL</dt><dd>Amp envelope</dd><dt>FSTR</dt><dd>Brightness at the start</dd><dt>FATK FDEC</dt><dd>Brightness envelope</dd><dt>FEND</dt><dd>Brightness it settles to</dd></dl></div>
+    <div class="machine"><h3>FM4</h3><p>Four-operator FM, six voices. Note-off releases.</p>
+      <dl class="params"><dd class="pg">SYN</dd><dt>ALGO</dt><dd>Routing: STAK, FORK, PAIR, ADD</dd><dt>FDBK</dt><dd>Feedback</dd><dt>R1–R4</dt><dd>Operator ratios</dd><dt>TUNE</dt><dd>Pitch</dd><dt>VOL</dt><dd>Level</dd>
+        <dd class="pg">ENV</dd><dt>L1–L4</dt><dd>Operator levels</dd><dt>ATK DEC SUS REL</dt><dd>Envelope</dd></dl></div>
+    <div class="machine"><h3>303</h3><p>Monophonic acid bass. With SLID above zero, overlapping notes slide.</p>
+      <dl class="params"><dt>WAVE</dt><dd>SAW to SQR</dd><dt>CUT</dt><dd>Cutoff</dd><dt>RESO</dt><dd>Resonance</dd><dt>ENV</dt><dd>Envelope to cutoff</dd><dt>DEC</dt><dd>Envelope decay</dd><dt>ACC</dt><dd>Accent: velocity opens the filter</dd><dt>SLID</dt><dd>Slide time</dd><dt>VOL</dt><dd>Level</dd></dl></div>
+    <div class="machine"><h3>CHORD</h3><p>One note plays a chord on that root. Four chords can overlap. Note-off releases.</p>
+      <dl class="params"><dt>TYPE</dt><dd>OCT, 5TH, MAJ, MIN, SUS, MA7, MI7, DOM</dd><dt>INV</dt><dd>Inversion</dd><dt>SPRD</dt><dd>Spread over octaves</dd><dt>WAVE</dt><dd>SIN, TRI, SAW, SQR</dd><dt>DET</dt><dd>Detune, up to 25 cents</dd><dt>ATK REL</dt><dd>Envelope</dd><dt>VOL</dt><dd>Level</dd></dl></div>
+  </div>
+  <p style="margin-top:14px">The drum machines take the note as pitch: note 60 is the tuned pitch, each semitone away moves it. The Octatrack shows note 60 as C4, Arturia's software as C3.</p>
+</div></section>
+
+<section id="mix"><div class="wrap">
+  <h2>Mix and effects</h2>
+  <div class="two">
+    <div>
+      <h3>MIX page (bottom pad 4)</h3>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Cell</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td class="k">DLY REV CHO DRV</td><td>Sends to the four master effects. They start at zero.</td></tr>
+          <tr><td class="k">VOL</td><td>Channel volume, encoder 9.</td></tr>
+          <tr><td class="k">PAN</td><td>Encoder 10. C in the centre, L1–L64 and R1–R63 either side. Centre is the old level; hard to one side is 3 dB louder on that side.</td></tr>
+        </tbody>
+      </table></div>
+      <p>Pan moves the dry sound only. The effects come back as they are: delay and drive in the middle, reverb and chorus spread wide.</p>
+      <h3>Master volume and limiter (top pad 8, encoder 16)</h3>
+      <p>VOL goes from OFF up to <b>+18 dB</b> in 0.5 dB steps; 0.0 is the default. A limiter after it keeps the output just under full scale, so you can turn up for a quiet sound card without clipping. Pushed hard, it pumps: back off a little if the mix starts breathing.</p>
+      <p><b>CPU</b> on the same page is the audio time used, as a percentage of the time available. Near 100% you will hear dropouts. <b>LIMIT</b> shows how far the limiter is turning the sound down. Both hold their peak for about a second.</p>
+      <p>The master volume belongs to your room, not your song: it is kept at power-up, and loading a set leaves it alone.</p>
+    </div>
+    <div>
+      <h3>Master effects (top pads 1–4)</h3>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Effect</th><th>Cells</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Delay</td><td>TIME in ms · FDBK feedback · DTNE tone · DLEV return level · SYNC</td></tr>
+          <tr><td class="k">Reverb</td><td>SIZE · DECA decay · RTNE tone · RLEV return level</td></tr>
+          <tr><td class="k">Chorus</td><td>MODE OFF, I, II, I+II · DPTH depth · CLEV return level</td></tr>
+          <tr><td class="k">Drive</td><td>DRV amount · SAG supply sag · TONE · LEV return level</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Delay in time with the clock</h3>
+      <p>SYNC is the fifth delay cell (encoder 9 on the delay page). OFF uses TIME in milliseconds. Any other value locks the delay to a note length at the tempo of the incoming MIDI clock:</p>
+      <p><b>1/32 · 16T · 1/16 · 8T · 16D · 1/8 · 4T · 8D · 1/4 · 2T · 4D · 1/2</b></p>
+      <p>T is a triplet and D a dotted note. While a clock comes in, the delay page shows its tempo. Without one, the delay falls back to TIME. The longest delay is two seconds, so a half note works down to 60 BPM. When the tempo changes, the echoes bend for a moment, as on a tape delay.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="save"><div class="wrap two">
+  <div>
+    <h2>Sets and kits</h2>
+    <p>A <b>set</b> is everything: all fifteen channels, their machines, parameters and mix, plus the master effects. There are 16 set slots.</p>
+    <p>A <b>kit</b> is one channel: its machine, parameters and mix. There are 64 kit slots. Kit load and encoder 6 only offer kits for the machine already on the channel; an empty channel sees every kit and takes the kit's machine.</p>
+    <h3>Factory kits</h3>
+    <div class="scroll"><table>
+      <thead><tr><th class="k">Slots</th><th>Machine</th><th>Kits</th></tr></thead>
+      <tbody>
+        <tr><td class="n">1–16</td><td>METAL</td><td>Kick, rim, snare, clap, snare 2, toms, closed, pedal and open hats, crash, ride</td></tr>
+        <tr><td class="n">17–28</td><td>808</td><td>BD, SD, CH, OH, CP, RS, CB, LT, MT, HT, CY, PH</td></tr>
+        <tr><td class="n">29–40</td><td>EFM DR</td><td>BD, SD, LT, HT, CH, OH, CP, RS, BD2, SD2, MT, CY</td></tr>
+      </tbody>
+    </table></div>
+    <p>A kit you save over a factory slot replaces it. Slots 41–64 start empty.</p>
+  </div>
+  <div>
+    <h3>Autosave</h3>
+    <p>The drumbox saves the whole state by itself, three seconds after you stop editing, or every 30 seconds while values keep moving. While the Octatrack's transport runs it waits, so the card never interrupts the clock, and saves when you press stop. During a very long song it still saves every five minutes.</p>
+    <p>It keeps two copies and loads the newer good one at power-up, so a power cut during a save loses at most that one save.</p>
+    <h3>Loading by program change</h3>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Message</th><th>Loads</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Program change, channel 16</td><td>Set: program 0 is set 1, up to program 15 for set 16.</td></tr>
+        <tr><td class="k">Program change, channel 1–15</td><td>Kit on that channel: program 0 is kit 1, up to program 63 for kit 64. The kit brings its own machine.</td></tr>
+      </tbody>
+    </table></div>
+    <p>Notes right behind a program change wait until the new sound is in, a few milliseconds, so the first beat of a new pattern already plays the new set. An empty slot changes nothing.</p>
+    <p>Files live in <code>/drumbox/</code> on the card's boot partition: <code>state_a.bin</code>, <code>state_b.bin</code>, <code>set_01.bin</code>… and <code>kit_01.bin</code>…</p>
+  </div>
+</div></section>
+
+<section id="octatrack"><div class="wrap two">
+  <div>
+    <h2>Playing from the Octatrack</h2>
+    <p>Put each MIDI track on the channel of the machine it plays. A split that works well:</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Source</th><th>Channel</th><th>Plays</th></tr></thead>
+      <tbody>
+        <tr><td>Octatrack tracks 1–8</td><td class="n">1–8</td><td>The kit</td></tr>
+        <tr><td>BeatStep Pro sequencer 1</td><td class="n">9</td><td>303, SID or FM</td></tr>
+        <tr><td>BeatStep Pro sequencer 2</td><td class="n">10</td><td>CHORD or FM4</td></tr>
+        <tr><td>BeatStep Pro drums</td><td class="n">11</td><td>One drum machine, a note per pad</td></tr>
+        <tr><td>BeatStep Pro Control Mode</td><td class="n">16</td><td>Knobs and buttons</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Parameter locks</h3>
+    <p>Each machine parameter has a CC: page 1 is CC 16–23, page 2 is CC 24–31, page 3 is CC 32–39, in screen order. Assign them in the MIDI track's CTRL setup and p-lock them like any Octatrack parameter. Watch the norns screen: it jumps to the parameter being locked.</p>
+    <div class="note"><p>The Octatrack sends its stored CC value on every trig and when a lock ends, and it never hears what the BeatStep Pro changed. A CC you assign on the Octatrack belongs to the Octatrack. Assign only the ten you want to lock and leave the rest to the BeatStep Pro. Set those ten knobs to the values on the screen before pressing play.</p></div>
+  </div>
+  <div>
+    <h3>Clock and transport</h3>
+    <p>The norns passes MIDI clock, start, stop, continue and song position from whichever device sends them to the other USB devices. The BeatStep Pro follows the Octatrack with no cable between them.</p>
+    <ol class="steps">
+      <li>On the Octatrack, turn on clock send and transport send (Project, MIDI, Sync).</li>
+      <li>In Arturia MIDI Control Center, set the BeatStep Pro's sync source to USB.</li>
+      <li>For sets by pattern, turn on the Octatrack's program change send and set its channel to 16.</li>
+      <li>Leave the Octatrack's bank select off: CC 32 is a SID filter parameter.</li>
+    </ol>
+    <p>If both devices send clock, the drumbox stays with the one that started until it has been silent for half a second.</p>
+  </div>
+</div></section>
+
+<section id="midi"><div class="wrap">
+  <h2>MIDI reference</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Message</th><th>Channel</th><th>Does</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Note on / off</td><td class="n">1–15</td><td>Plays the machine. Velocity scales the level. Drums: the note is pitch around 60.</td></tr>
+      <tr><td class="k">CC 16–39</td><td class="n">1–15</td><td>Machine parameter, index = CC − 16. Brings that channel and page to the screen.</td></tr>
+      <tr><td class="k">CC 120, CC 123</td><td class="n">any</td><td>Releases every held note.</td></tr>
+      <tr><td class="k">Program change</td><td class="n">1–15</td><td>Loads kit N+1 on that channel.</td></tr>
+      <tr><td class="k">Program change</td><td class="n">16</td><td>Loads set N+1.</td></tr>
+      <tr><td class="k">CC 1–6, 9–12, 16</td><td class="n">16</td><td>BeatStep Pro encoders, relative (64 is no change).</td></tr>
+      <tr><td class="k">Notes 36–39, 43–47, 51–67</td><td class="n">16</td><td>BeatStep Pro pads and buttons, as on the picture above.</td></tr>
+      <tr><td class="k">Clock, start, stop, continue, song position</td><td class="n">—</td><td>Passed to the other USB devices. The clock's tempo drives delay SYNC.</td></tr>
+      <tr><td class="k">Pitch bend, aftertouch</td><td class="n">—</td><td>Ignored.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The channel strip and master effects have no CC, so the Octatrack cannot lock them. Timing: each note plays at its own sample, a fixed 2.7 ms after it arrives.</p>
+</div></section>
+
+<section id="setup"><div class="wrap two">
+  <div>
+    <h2>Controller setup</h2>
+    <p>Build the template once in Arturia MIDI Control Center, then send it to the BeatStep Pro. Back up your current Control Mode setup first.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Control</th><th>Setting</th></tr></thead>
+      <tbody>
+        <tr><td class="k">All 16 encoders</td><td>Control (CC), channel 16, Relative #1. Encoder N sends CC N.</td></tr>
+        <tr><td class="k">Number buttons 1–16</td><td>Note, channel 16, Gate. E2 to G3 (notes 52–67).</td></tr>
+        <tr><td class="k">Top pads 1–4</td><td>Note, channel 16, Gate. C1, C#1, D1, D#1 (36–39).</td></tr>
+        <tr><td class="k">Top pad 8</td><td>Note, channel 16, Gate. G1 (43).</td></tr>
+        <tr><td class="k">Bottom pads 1–4</td><td>Note, channel 16, Gate. G#1, A1, A#1, B1 (44–47).</td></tr>
+        <tr><td class="k">Bottom pad 8</td><td>Note, channel 16, Gate. D#2 (51).</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div>
+    <h3>Things that trip people up</h3>
+    <p>MIDI Control Center names middle C (60) C3. If a note name lands an octave off, enter the names an octave lower.</p>
+    <p>Click the pad's place in the MCC picture rather than going by its number: the BeatStep Pro numbers its pads from the bottom row.</p>
+    <p>If an encoder turns the wrong way or jumps, it is set to a different relative mode. Use Relative #1.</p>
+    <p>Pad lights do not follow the drumbox. The screen is the feedback.</p>
+  </div>
+</div></section>
+
+<section id="trouble"><div class="wrap two">
+  <div>
+    <h2>Troubleshooting</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>You see</th><th>Try</th></tr></thead>
+      <tbody>
+        <tr><td>No sound, screen fine</td><td>Is the channel's MIX volume up, and the master VOL above OFF? Is the Octatrack track on the right channel?</td></tr>
+        <tr><td>Too quiet on a sound card</td><td>Turn up the master volume, encoder 16. The limiter keeps it clean.</td></tr>
+        <tr><td>Clicks or dropouts</td><td>Check CPU on the master page. Fewer busy FM channels, or shorter release times, bring it down.</td></tr>
+        <tr><td>A knob change undone on the next trig</td><td>That CC is assigned on the Octatrack, which resends its own value. Unassign it there or turn it there.</td></tr>
+        <tr><td>Stuck notes</td><td>Number button 16 (panic).</td></tr>
+        <tr><td>NO SD on the screen</td><td>The card did not mount. Sound works; saving does not.</td></tr>
+        <tr><td>Delay does not follow the tempo</td><td>No clock is coming in (no BPM on the delay page), or SYNC is OFF.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div>
+    <h3>If it does not start</h3>
+    <p>The green light on the Pi blinks slowly while the drumbox runs. If a startup stage fails, it blinks a count, pauses, and repeats. The count is the stage:</p>
+    <div class="scroll"><table>
+      <thead><tr><th class="k">Blinks</th><th>Failed at</th></tr></thead>
+      <tbody>
+        <tr><td class="n">1</td><td>System</td></tr><tr><td class="n">2</td><td>Display</td></tr><tr><td class="n">3</td><td>I2C bus</td></tr><tr><td class="n">4</td><td>USB</td></tr><tr><td class="n">5</td><td>Audio codec</td></tr><tr><td class="n">6</td><td>Audio start</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+</main>
+
+<footer class="wrap">Drumbox manual for the <code>bsp-and-storage</code> firmware, December 2026. The screen images are rendered by the firmware's own drawing code.</footer>
+</body>
+</html>

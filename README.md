@@ -4,7 +4,7 @@ A drum and synth engine for a Raspberry Pi 3 on a norns shield. The Octatrack se
 
 The working branch is `bsp-and-storage`. `main` is the earlier kick and SID snapshot.
 
-Start with [docs/handover.md](docs/handover.md). The BeatStep Pro template and the Octatrack wiring are in [docs/beatstep-pro-setup.md](docs/beatstep-pro-setup.md).
+The user manual, with the BeatStep Pro layout, is [docs/manual.html](docs/manual.html) (open it in a browser). For the code, start with [docs/handover.md](docs/handover.md). The BeatStep Pro template and the Octatrack wiring are in [docs/beatstep-pro-setup.md](docs/beatstep-pro-setup.md).
 
 ```sh
 # Desktop simulator (macOS or Linux)
