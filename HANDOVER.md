@@ -29,6 +29,10 @@ The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns 
 - **Freeze**: Circle's SD driver waited for every card transfer in a busy loop (`CMMCHost::RequestSync`), and the writer kept going for 2 MB at a time. The main loop (buttons, screen, clock forwarding) got a turn only every few seconds. `scripts/patches/circle-sd-yield.patch` makes the wait yield to the other tasks; `RecordWriter::service()` now stops after 256 KB and returns true when more is waiting, and `RecordTask` then only yields.
 - **AUTO**: the detector demanded that every note since Start repeats, so anything different earlier (another pattern, a fill, notes starting late) blocked it for good, as did more than 8192 notes. Now a period fits when the last two periods (at least the last two bars) hold the same notes; when full it forgets the oldest half.
 
+## 2026-12-07: player on the web page
+
+Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari.
+
 ## Test on the norns
 
 First run `scripts/setup-pi.sh` (rebuilds Circle with WiFi), `scripts/build-pi.sh`, and copy **all** of `dist/sdcard/` (now with a `firmware/` folder and `wpa_supplicant.conf.example`).

@@ -135,6 +135,12 @@ const char kStyle[] =
     "li a{flex:1;color:#8cf;text-decoration:none;word-break:break-all}li span{color:#888;font-size:13px}"
     "button{background:#333;color:#ddd;border:0;border-radius:5px;padding:5px 10px;font:inherit;cursor:pointer}"
     "button:hover{background:#444}.x{padding:2px 8px}.empty{color:#888}"
+    "#pl{position:sticky;top:0;z-index:1;background:#181818;border-radius:8px;padding:10px 12px;margin:10px 0;"
+    "box-shadow:0 4px 12px #000a}#pl[hidden]{display:none}"
+    ".ph{display:flex;gap:10px;align-items:center}.ph b{flex:1;word-break:break-all;font-weight:600}"
+    ".ph span{color:#888;font-size:13px;font-variant-numeric:tabular-nums}.ph label{color:#aaa;font-size:13px}"
+    "#wave{display:block;width:100%;height:110px;margin-top:8px;cursor:pointer;border-radius:4px;background:#0c0c0c}"
+    "li.on a{color:#fc6}"
     "</style>";
 
 const char kScript[] =
@@ -150,6 +156,91 @@ const char kScript[] =
     "try{const r=await fetch('/firmware',{method:'PUT',body:f});m.textContent=await r.text()}"
     "catch(e){m.textContent='Upload failed: '+e}}"
     "</script>";
+
+
+// The player: loads the whole WAV, decodes it here (16 and 24 bit, any
+// browser), draws the waveform and plays it with Web Audio.
+const char kPlayer[] =
+    R"JS(<script>
+let ac,buf,src,name,t0=0,off=0,playing=false,peaks=null,raf=0;
+const $=i=>document.getElementById(i);
+function fmt(s){s=Math.max(0,s);const m=Math.floor(s/60),r=Math.floor(s%60);return m+':'+(r<10?'0':'')+r}
+function decode(ab){
+  const v=new DataView(ab);let p=12,fmtc=null,data=null;
+  if(ab.byteLength<12||v.getUint32(0)!=0x52494646||v.getUint32(8)!=0x57415645)throw 'not a WAV file';
+  while(p+8<=ab.byteLength){
+    const id=v.getUint32(p),len=v.getUint32(p+4,true);
+    if(id==0x666d7420)fmtc={ch:v.getUint16(p+10,true),rate:v.getUint32(p+12,true),bits:v.getUint16(p+22,true)};
+    if(id==0x64617461){data={at:p+8,len:(len&&p+8+len<=ab.byteLength)?len:ab.byteLength-p-8};break}
+    p+=8+len+(len&1);
+  }
+  if(!fmtc||!data)throw 'no audio in the file';
+  const bps=fmtc.bits/8,frames=Math.floor(data.len/(bps*fmtc.ch));
+  if(bps!=2&&bps!=3)throw fmtc.bits+'-bit files are not supported';
+  const b=ac.createBuffer(fmtc.ch,Math.max(frames,1),fmtc.rate);
+  const u=new Uint8Array(ab,data.at,frames*bps*fmtc.ch);
+  for(let c=0;c<fmtc.ch;c++){
+    const o=b.getChannelData(c);let q=c*bps;const step=bps*fmtc.ch;
+    if(bps==2)for(let i=0;i<frames;i++,q+=step){let x=u[q]|u[q+1]<<8;if(x&0x8000)x-=0x10000;o[i]=x/32768}
+    else for(let i=0;i<frames;i++,q+=step){let x=u[q]|u[q+1]<<8|u[q+2]<<16;if(x&0x800000)x-=0x1000000;o[i]=x/8388608}
+  }
+  return b;
+}
+function makePeaks(){
+  const cv=$('wave'),w=cv.width=Math.round(cv.clientWidth*devicePixelRatio);
+  cv.height=Math.round(cv.clientHeight*devicePixelRatio);
+  const n=buf.length,chs=[...Array(buf.numberOfChannels)].map((_,c)=>buf.getChannelData(c));
+  peaks=new Float32Array(w*2);
+  for(let x=0;x<w;x++){
+    let lo=0,hi=0;const a=Math.floor(x*n/w),e=Math.max(a+1,Math.floor((x+1)*n/w));
+    for(const d of chs)for(let i=a;i<e;i++){const s=d[i];if(s<lo)lo=s;else if(s>hi)hi=s}
+    peaks[2*x]=lo;peaks[2*x+1]=hi;
+  }
+}
+function pos(){if(!buf)return 0;if(!playing)return off;const t=off+ac.currentTime-t0;
+  return $('loop').checked?t%buf.duration:Math.min(t,buf.duration)}
+function draw(){
+  const cv=$('wave'),g=cv.getContext('2d'),w=cv.width,h=cv.height,mid=h/2;
+  g.clearRect(0,0,w,h);if(!peaks)return;
+  const at=buf.duration?pos()/buf.duration*w:0;
+  for(let x=0;x<w;x++){
+    g.fillStyle=x<at?'#fc6':'#5a7d9a';
+    const lo=peaks[2*x],hi=peaks[2*x+1];
+    g.fillRect(x,mid-hi*mid,1,Math.max(1,(hi-lo)*mid));
+  }
+  g.fillStyle='#fff';g.fillRect(Math.round(at),0,Math.max(1,devicePixelRatio),h);
+  $('ptime').textContent=fmt(pos())+' / '+fmt(buf.duration);
+}
+function tick(){draw();if(playing){if(!$('loop').checked&&pos()>=buf.duration){stop(0);draw();return}raf=requestAnimationFrame(tick)}}
+function start(at){
+  stop(at);src=ac.createBufferSource();src.buffer=buf;src.loop=$('loop').checked;
+  src.connect(ac.destination);src.start(0,at);t0=ac.currentTime;off=at;playing=true;
+  $('pbtn').innerHTML='&#10074;&#10074;';cancelAnimationFrame(raf);tick();
+}
+function stop(at){if(src){src.onended=null;try{src.stop()}catch(e){}src.disconnect();src=null}
+  playing=false;off=at;$('pbtn').innerHTML='&#9654;'}
+function toggle(){if(!buf)return;if(playing){stop(pos());draw()}else start(off>=buf.duration?0:off)}
+async function play(n){
+  ac=ac||new AudioContext();if(ac.state=='suspended')ac.resume();
+  if(n==name&&buf){toggle();return}
+  stop(0);buf=null;peaks=null;name=n;$('pl').hidden=false;$('pname').textContent=n;
+  for(const li of document.querySelectorAll('li'))li.classList.toggle('on',li.dataset.n==n);
+  const st=$('ptime');st.textContent='loading...';draw();
+  try{
+    const r=await fetch('/rec/'+n);if(!r.ok)throw await r.text();
+    const total=+r.headers.get('Content-Length')||0,parts=[];let got=0;const rd=r.body.getReader();
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+      if(n!=name)return;if(total)st.textContent='loading '+Math.floor(got*100/total)+'%'}
+    const all=new Uint8Array(got);let p=0;for(const x of parts){all.set(x,p);p+=x.length}
+    const b=decode(all.buffer);if(n!=name)return;buf=b;makePeaks();start(0);
+  }catch(e){if(n==name)st.textContent='cannot play: '+e}
+}
+function seek(ev){if(!buf)return;const r=$('wave').getBoundingClientRect();
+  const at=Math.min(Math.max(0,(ev.clientX-r.left)/r.width),1)*buf.duration;
+  if(playing)start(at);else{off=at;draw()}}
+addEventListener('resize',()=>{if(buf){makePeaks();draw()}});
+addEventListener('keydown',e=>{if(e.code=='Space'&&buf&&e.target.tagName!='INPUT'){e.preventDefault();toggle()}});
+</script>)JS";
 
 }  // namespace
 
@@ -239,7 +330,11 @@ void WebServer::page(WebConnection& c) {
            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>drumbox</title>"
         << kStyle << "</head><body><h1>drumbox</h1><p class=\"v\">firmware " << host_->version() << "</p>";
 
-    out << "<h2>Recordings</h2>";
+    out << "<h2>Recordings</h2>"
+           "<div id=\"pl\" hidden><div class=\"ph\"><button id=\"pbtn\" onclick=\"toggle()\">&#9654;</button>"
+           "<b id=\"pname\"></b><span id=\"ptime\"></span>"
+           "<label><input type=\"checkbox\" id=\"loop\" onchange=\"if(playing)start(pos())\"> loop</label></div>"
+           "<canvas id=\"wave\" onclick=\"seek(event)\"></canvas></div>";
     if (host_->recordingBusy()) {
         out << "<p class=\"warn\">Recording now. Downloads and deletes wait until the take is written.</p>";
     }
@@ -256,7 +351,7 @@ void WebServer::page(WebConnection& c) {
         gFiles[j] = f;
     }
     if (n == 0) out << "<p class=\"empty\">No recordings yet. Menu &gt; RECORD on the norns.</p>";
-    char line[400];  // one list row: the name appears three times
+    char line[600];  // one list row: the name appears five times
     for (int i = 0; i < n;) {
         char take[12];
         takeOf(gFiles[i].name, take);
@@ -275,7 +370,8 @@ void WebServer::page(WebConnection& c) {
         putText(p, "</span><button onclick=\"delTake(this)\">Delete take</button></div><ul>");
         out << line;
         for (int k = i; k < end; ++k) {
-            p = putText(line, "<li><a href=\"/rec/");
+            p = putText(putText(putText(line, "<li data-n=\""), gFiles[k].name), "\"><button class=\"x\" onclick=\"play('");
+            p = putText(putText(p, gFiles[k].name), "')\" title=\"Play\">&#9654;</button><a href=\"/rec/");
             p = putText(putText(putText(p, gFiles[k].name), "\" download>"), gFiles[k].name);
             p = putSize(putText(p, "</a><span>"), gFiles[k].size);
             putText(putText(putText(p, "</span><button class=\"x\" onclick=\"del('"), gFiles[k].name),
@@ -290,7 +386,7 @@ void WebServer::page(WebConnection& c) {
            "installs it, and keeps the old one as kernel8.old on the card.</p>"
            "<input type=\"file\" id=\"fw\" accept=\".img\"> <button onclick=\"up()\">Upload</button>"
            "<p id=\"fwmsg\"></p>"
-        << kScript << "</body></html>";
+        << kScript << kPlayer << "</body></html>";
 }
 
 void WebServer::download(WebConnection& c, const char* name) {
