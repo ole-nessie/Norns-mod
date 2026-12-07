@@ -6,6 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Work is on `main` (`bsp-and-storage` is behind it). Build from `main`.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
+- Tested on the norns (2026-12-07): recording (TAKE and LOOP AUTO), WiFi, drumbox.local, the web player and firmware upload. The card is one FAT32 partition.
 - Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
 ## Last session (2026-12-06, evening)
@@ -32,11 +33,11 @@ The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns 
 - An SD patch (yield while Circle waits for a card transfer) was blamed first and dropped; it was probably innocent, but the 32 KB writer slices do the job without touching Circle.
 - **Recovery** when a firmware does not start: card into the Mac, rename `kernel8.old` (the previous one) to `kernel8.img`.
 - **Card space (done)**: the norns card's FAT `boot` partition was only 42 MB. With the user's OK the card was erased as one 15.6 GB FAT32 partition `DRUMBOX` (the norns Linux system is gone from it) and the drumbox files, sets, recordings and WiFi settings were copied back.
-- The user's card has the 7d2dd6f build (4 MB kernel area) as `kernel8.img` and the good 45becbd as `kernel8.old`. Not yet started on the norns.
+- **Confirmed on the norns (2026-12-07):** the 7d2dd6f build starts; TAKE recording stays responsive, LOOP AUTO finds the loop, and the web player works. The card's `kernel8.old` is the 45becbd build.
 
 ## 2026-12-07: player on the web page
 
-Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari. 
+Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Confirmed on the norns by the user. Downloads run at about 200 KB/s over WiFi, so a long take takes a while to load: a later improvement could stream or load a lower-resolution waveform first. 
 
 ## Test on the norns
 
