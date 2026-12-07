@@ -149,9 +149,10 @@ public:
     RecordWriter(FileStore* store, RecordRing* ring);
     ~RecordWriter();
 
-    // Writes what the ring holds. May block on the card: on the Pi it runs
-    // in its own task.
-    void service();
+    // Writes up to about 256 KB of what the ring holds. May block on the
+    // card: on the Pi it runs in its own task. True when more is waiting, so
+    // the caller can let the other tasks run and call again at once.
+    bool service();
 
     bool ready() const { return store_ && store_->ready() && buffers_; }
     bool active() const { return __atomic_load_n(&active_, __ATOMIC_RELAXED) != 0; }
@@ -211,7 +212,8 @@ private:
     };
     Event events_[kCapacity];
     int count_ = 0;
-    bool overflow_ = false;
+    // Full, it forgets the older half; it only checks back as far as it remembers.
+    int32_t windowStart_ = 0;
     // Hash of (tick, key) for the check, rebuilt when events were added.
     static constexpr int kSlots = 16384;
     int32_t slotTick_[kSlots];

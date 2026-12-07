@@ -430,14 +430,14 @@ void RecordWriter::close(uint32_t flags) {
     __atomic_store_n(&finished_, finished_ + 1, __ATOMIC_RELAXED);
 }
 
-void RecordWriter::service() {
-    if (!ring_ || !ring_->ready()) return;
-    uint32_t budget = 2u * 1024u * 1024u;  // then give the other tasks a turn
+bool RecordWriter::service() {
+    if (!ring_ || !ring_->ready()) return false;
+    uint32_t budget = 256u * 1024u;  // then give the other tasks a turn
     RecBlock block;
     while (budget > 0 && ring_->peek(&block, sizeof block)) {
         if (block.kind == kRecStart) {
             RecStartInfo info;
-            if (ring_->used() < sizeof block + sizeof info) return;
+            if (ring_->used() < sizeof block + sizeof info) return false;
             ring_->read(&block, sizeof block);
             ring_->read(&info, sizeof info);
             open(block, info);
@@ -451,7 +451,7 @@ void RecordWriter::service() {
         const uint32_t section = block.frames * 2u * static_cast<uint32_t>(block.bits / 8);
         const bool gap = block.kind == kRecGap;
         const uint32_t payload = gap ? 0 : section * static_cast<uint32_t>(popcount(block.mask));
-        if (ring_->used() < sizeof block + payload) return;
+        if (ring_->used() < sizeof block + payload) return false;
         ring_->read(&block, sizeof block);
         for (int t = 0; t < kRecTracks; ++t) {
             if (!(block.mask & (1u << t))) continue;
@@ -488,13 +488,14 @@ void RecordWriter::service() {
         }
         budget = budget > payload + 64 ? budget - payload - 64 : 0;
     }
+    return budget == 0;
 }
 
 // ---------------------------------------------------------------- loop detector
 
 void LoopDetector::reset() {
     count_ = 0;
-    overflow_ = false;
+    windowStart_ = 0;
     indexed_ = false;
 }
 
@@ -504,8 +505,12 @@ void LoopDetector::add(const NoteMark& mark) {
         return;
     }
     if (count_ >= kCapacity) {
-        overflow_ = true;
-        return;
+        const int keep = kCapacity / 2;
+        memmove(events_, events_ + (count_ - keep), sizeof(Event) * static_cast<size_t>(keep));
+        count_ = keep;
+        // The oldest tick may have lost some of its notes, and checks look 1 tick around.
+        windowStart_ = events_[0].tick + 2;
+        indexed_ = false;
     }
     // Marks arrive in order; keep them sorted anyway.
     int i = count_++;
@@ -544,18 +549,33 @@ bool LoopDetector::hasNear(int32_t tick, uint16_t key) const {
 }
 
 int32_t LoopDetector::detect(int32_t now) {
-    if (count_ == 0 || overflow_) return 0;
+    if (count_ == 0) return 0;
     if (!indexed_) buildIndex();
+    // Only the recent past counts: a period fits when the last two of them
+    // (and at least the last two bars) hold the same notes. What was played
+    // before, another pattern or a fill, doesn't matter.
     for (int steps = 1; steps <= kMaxSteps; ++steps) {
         const int32_t period = steps * kTicksPerStep;
-        if (2 * period > now) break;
+        const int32_t span = 2 * period > 2 * kTicksPerBar ? 2 * period : 2 * kTicksPerBar;
+        const int32_t from = now - span;
+        if (from < windowStart_) break;
+        int lo = 0, hi = count_;  // first event at or after `from`
+        while (lo < hi) {
+            const int mid = (lo + hi) / 2;
+            if (events_[mid].tick < from) lo = mid + 1;
+            else hi = mid;
+        }
+        bool any = false;
         bool repeats = true;
-        for (int i = 0; i < count_ && repeats; ++i) {
+        for (int i = lo; i < count_ && repeats; ++i) {
             const Event& e = events_[i];
             if (e.tick >= now) break;
-            if (e.tick + period < now && !hasNear(e.tick + period, e.key)) repeats = false;
-            else if (e.tick - period >= 0 && !hasNear(e.tick - period, e.key)) repeats = false;
+            any = true;
+            // A partner 1 tick late may not have arrived at the very end.
+            if (e.tick + period < now - 1 && !hasNear(e.tick + period, e.key)) repeats = false;
+            else if (e.tick - period >= from && !hasNear(e.tick - period, e.key)) repeats = false;
         }
+        if (!any) return 0;
         if (!repeats) continue;
         // Whole bars: a 12-step pattern against 16 steps loops after 3 bars.
         const int32_t stepsPerBar = kTicksPerBar / kTicksPerStep;

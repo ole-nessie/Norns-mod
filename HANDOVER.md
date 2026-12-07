@@ -23,6 +23,12 @@ Two pieces of work, **neither tested on the norns yet**:
 
 On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Installed over WiFi with the page's firmware upload and **confirmed on the norns**: `drumbox.local` resolves from the Mac and the page opens. (The firmware update itself works too.) The page's version line still showed the 2026-12-06 build date, because only Circle changed and the file holding the date was not recompiled.
 
+## 2026-12-07: recording fixes (uploaded, waiting for K3 and a retest)
+
+The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns (its time showed 0:00, 0:07, 0:21..., then no button reacted).
+- **Freeze**: Circle's SD driver waited for every card transfer in a busy loop (`CMMCHost::RequestSync`), and the writer kept going for 2 MB at a time. The main loop (buttons, screen, clock forwarding) got a turn only every few seconds. `scripts/patches/circle-sd-yield.patch` makes the wait yield to the other tasks; `RecordWriter::service()` now stops after 256 KB and returns true when more is waiting, and `RecordTask` then only yields.
+- **AUTO**: the detector demanded that every note since Start repeats, so anything different earlier (another pattern, a fill, notes starting late) blocked it for good, as did more than 8192 notes. Now a period fits when the last two periods (at least the last two bars) hold the same notes; when full it forgets the oldest half.
+
 ## Test on the norns
 
 First run `scripts/setup-pi.sh` (rebuilds Circle with WiFi), `scripts/build-pi.sh`, and copy **all** of `dist/sdcard/` (now with a `firmware/` folder and `wpa_supplicant.conf.example`).
@@ -68,5 +74,6 @@ ctest --test-dir build   # tests/core_tests.cpp
 - Keep edits on the audio side (`Synth::post` / controller), like everything else.
 - The Pi main loop must call `scheduler_.Yield()` every pass, or the recorder's writer and the network never run. Anything that waits on the card or USB from a task now yields (NO_BUSY_WAIT).
 - Clock and transport reach `Synth::handle` (statuses 0xF0 and up go to the recorder before anything else). Don't let them reach the controller.
+- The SD card transfer itself runs in Circle's SDHOST interrupt (PIO). A task waiting on the card yields (our patch), so other tasks run meanwhile; keep card writes out of the main loop during a take where you can.
 - Circle is downloaded, not in git: our changes to it live in `scripts/patches/circle-*.patch` (made with `diff -u`, applied by `setup-pi.sh`). After editing Circle, regenerate the patch.
 - `RecordControl` and `LoopDetector` are big: static storage only. `Synth` is about 28 KB on the kernel stack.

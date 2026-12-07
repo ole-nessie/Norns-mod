@@ -199,6 +199,28 @@ void testLoopDetector() {
         d.add({bar * kTicksPerBar + 48 + (bar == 1 ? 1 : 0), 1, 38});
     }
     expect(d.detect(3 * kTicksPerBar) == kTicksPerBar, "detect: one tick of jitter is fine");
+
+    // A long jam: random notes for minutes, then a 2-bar pattern. Past the
+    // detector's capacity it forgets the oldest notes and still finds it.
+    d.reset();
+    int bar = 0;
+    for (; bar < 200; ++bar) {
+        for (int step = 0; step < 16; ++step) {
+            seed = seed * 1103515245u + 12345u;
+            for (int k = 0; k < 4; ++k) {
+                d.add({bar * kTicksPerBar + step * kTicksPerStep, static_cast<uint8_t>(k),
+                       static_cast<uint8_t>(40 + (seed >> (16 + k)) % 8)});
+            }
+        }
+    }
+    expect(d.detect(bar * kTicksPerBar) == 0, "detect: a long random jam has no loop");
+    for (int end = bar + 120; bar < end; ++bar) {
+        for (int step = 0; step < 32; step += 2) {
+            const int at = bar * kTicksPerBar + (step % 16) * kTicksPerStep;
+            for (int k = 0; k < 4; ++k) d.add({at, static_cast<uint8_t>(k), static_cast<uint8_t>(36 + k + (bar & 1))});
+        }
+    }
+    expect(d.detect(bar * kTicksPerBar) == 2 * kTicksPerBar, "detect: finds the loop after more notes than it holds");
 }
 
 void testLoopTake() {

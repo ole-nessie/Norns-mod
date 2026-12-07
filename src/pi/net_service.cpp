@@ -74,8 +74,9 @@ bool fileExists(const char* path) {
 
 void RecordTask::Run() {
     for (;;) {
-        writer_->service();
-        CScheduler::Get()->MsSleep(5);
+        // More waiting: only let the others have a turn. Else rest a little.
+        if (writer_->service()) CScheduler::Get()->Yield();
+        else CScheduler::Get()->MsSleep(5);
     }
 }
 
