@@ -23,15 +23,19 @@ Two pieces of work, **neither tested on the norns yet**:
 
 On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Installed over WiFi with the page's firmware upload and **confirmed on the norns**: `drumbox.local` resolves from the Mac and the page opens. (The firmware update itself works too.) The page's version line still showed the 2026-12-06 build date, because only Circle changed and the file holding the date was not recompiled.
 
-## 2026-12-07: recording fixes (uploaded, waiting for K3 and a retest)
+## 2026-12-07: recording fixes, and a firmware that would not start
 
 The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns (its time showed 0:00, 0:07, 0:21..., then no button reacted).
-- **Freeze**: Circle's SD driver waited for every card transfer in a busy loop (`CMMCHost::RequestSync`), and the writer kept going for 2 MB at a time. The main loop (buttons, screen, clock forwarding) got a turn only every few seconds. `scripts/patches/circle-sd-yield.patch` makes the wait yield to the other tasks; `RecordWriter::service()` now stops after 256 KB and returns true when more is waiting, and `RecordTask` then only yields.
-- **AUTO**: the detector demanded that every note since Start repeats, so anything different earlier (another pattern, a fill, notes starting late) blocked it for good, as did more than 8192 notes. Now a period fits when the last two periods (at least the last two bars) hold the same notes; when full it forgets the oldest half.
+- **Freeze**: Circle waits for every SD card transfer in a busy loop (`CMMCHost::RequestSync`), and the writer wrote 2 MB at a time, so the main loop (buttons, screen, clock forwarding) got a turn only every few seconds. Now `RecordWriter::service()` writes about 32 KB (32 KB track buffers), returns true when more is waiting, and `RecordTask` then only yields. The desktop and the tests call it until it returns false.
+- **AUTO**: the detector demanded that every note since Start repeats. Now a period fits when the last two periods (at least the last two bars) hold the same notes; when full it forgets the oldest half.
+- **Do not make Circle's SD wait yield.** A first fix (a patch that called `Yield()` in `RequestSync`) froze the norns on the firmware screen, and the next build with it hung at power-up (one green blink, then nothing). The user's card was repaired on the Mac by putting back the 45becbd build; the hanging one is on the card as `kernel8.bad`. Why it hangs is not known (no HDMI log yet). The patch is gone from `scripts/patches/`.
+- **Recovery** when a firmware does not start: card into the Mac, rename `kernel8.old` (the previous one) to `kernel8.img`.
+- **Card space**: the drumbox writes to the card's FAT `boot` partition, which on the norns card is about 42 MB (20 MB free): a minute or so of 24-bit stereo. The rest of the card is the norns Linux partition and 11.7 GB unpartitioned. Recording needs its own FAT partition (next step).
+- The current `dist/sdcard/kernel8.img` (these fixes plus the web player) is **not yet on the norns**.
 
 ## 2026-12-07: player on the web page
 
-Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari.
+Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari. (The build that hung at power-up had the player too, but also the SD patch; the player is only page text.)
 
 ## Test on the norns
 
@@ -78,6 +82,6 @@ ctest --test-dir build   # tests/core_tests.cpp
 - Keep edits on the audio side (`Synth::post` / controller), like everything else.
 - The Pi main loop must call `scheduler_.Yield()` every pass, or the recorder's writer and the network never run. Anything that waits on the card or USB from a task now yields (NO_BUSY_WAIT).
 - Clock and transport reach `Synth::handle` (statuses 0xF0 and up go to the recorder before anything else). Don't let them reach the controller.
-- The SD card transfer itself runs in Circle's SDHOST interrupt (PIO). A task waiting on the card yields (our patch), so other tasks run meanwhile; keep card writes out of the main loop during a take where you can.
+- The SD card transfer runs in Circle's SDHOST interrupt (PIO) while the caller spins: any card write stops every task until it is done. Keep card writes small and out of the main loop during a take.
 - Circle is downloaded, not in git: our changes to it live in `scripts/patches/circle-*.patch` (made with `diff -u`, applied by `setup-pi.sh`). After editing Circle, regenerate the patch.
 - `RecordControl` and `LoopDetector` are big: static storage only. `Synth` is about 28 KB on the kernel stack.

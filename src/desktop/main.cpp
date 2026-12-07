@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
         synth.setPlaying(midi.playing(now));
         console.servicePrograms();
         record.service();
-        writer.service();
+        while (writer.service()) {}
         console.tick(now, midi.playing(now));
         if (showPage && console.open()) {
             menuWasOpen = true;

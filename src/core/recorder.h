@@ -149,7 +149,7 @@ public:
     RecordWriter(FileStore* store, RecordRing* ring);
     ~RecordWriter();
 
-    // Writes up to about 256 KB of what the ring holds. May block on the
+    // Writes about 32 KB of what the ring holds. May block on the
     // card: on the Pi it runs in its own task. True when more is waiting, so
     // the caller can let the other tasks run and call again at once.
     bool service();
@@ -162,7 +162,7 @@ public:
     // Bumped when a take is finished (kept or discarded).
     uint32_t finishedCount() const { return __atomic_load_n(&finished_, __ATOMIC_RELAXED); }
 
-    static constexpr uint32_t kBufferBytes = 64 * 1024;
+    static constexpr uint32_t kBufferBytes = 32 * 1024;
 
 private:
     void open(const RecBlock& block, const RecStartInfo& info);

@@ -432,7 +432,9 @@ void RecordWriter::close(uint32_t flags) {
 
 bool RecordWriter::service() {
     if (!ring_ || !ring_->ready()) return false;
-    uint32_t budget = 256u * 1024u;  // then give the other tasks a turn
+    // A card write keeps the CPU until it is done (Circle waits in a busy
+    // loop), so write little at a time and let the main loop run in between.
+    uint32_t budget = 32u * 1024u;
     RecBlock block;
     while (budget > 0 && ring_->peek(&block, sizeof block)) {
         if (block.kind == kRecStart) {

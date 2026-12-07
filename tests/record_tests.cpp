@@ -130,7 +130,7 @@ struct RecRig {
             frames -= n;
         }
         control->service();
-        writer.service();
+        while (writer.service()) {}
     }
     void msg(uint8_t status, uint8_t a = 0, uint8_t b = 0) { queue.push({status, a, b}); }
     // One clock tick, with a kick on every quarter note and the SID on the
@@ -310,7 +310,7 @@ void testGapKeepsTime() {
     for (int t = 1; t < 40; ++t) {
         r->msg(0xF8);
         r->synth.process(r->out.data(), RecRig::kTickFrames, 2);  // no writer between ticks
-        if (t % 8 == 0) r->writer.service();
+        if (t % 8 == 0) while (r->writer.service()) {}
     }
     r->run(0);
     c.toggle();
