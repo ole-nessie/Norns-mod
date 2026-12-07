@@ -30,6 +30,9 @@ add_library(drumbox_core STATIC
   src/core/synth.cpp
   src/core/recorder.cpp
   src/core/web_server.cpp
+  src/core/web_api.cpp
+  src/core/web_page.cpp
+  src/core/web_bridge.cpp
   src/core/controller.cpp
   src/core/machines.cpp
   src/core/preset.cpp
@@ -48,6 +51,7 @@ add_library(drumbox_core STATIC
   src/core/ui/param_page.cpp
   src/core/ui/console.cpp
   src/core/ui/record_page.cpp
+  src/core/ui/web_ops.cpp
 )
 target_include_directories(drumbox_core PUBLIC src/core third_party)
 target_compile_options(drumbox_core PRIVATE -Wall -Wextra)

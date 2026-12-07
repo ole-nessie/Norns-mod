@@ -5,6 +5,7 @@
 #include "host.h"
 #include "recorder.h"
 #include "sd_storage.h"
+#include "web_bridge.h"
 #include "web_server.h"
 
 class CBcm4343Device;
@@ -41,6 +42,9 @@ public:
     void installFirmware() override;
     void discardFirmware() override;
 
+    // The editor and library on the page. Call before start().
+    void setEditor(WebBridge* bridge) { editor_ = bridge; }
+
     // WebHost
     bool recordingBusy() const override { return writer_ && writer_->active(); }
     void firmwareArrived() override { firmwareWaiting_ = true; }
@@ -56,5 +60,6 @@ private:
     CNetSubSystem* net_ = nullptr;
     CWPASupplicant* supplicant_ = nullptr;
     WebServer* web_ = nullptr;
+    WebBridge* editor_ = nullptr;
     bool serving_ = false;
 };

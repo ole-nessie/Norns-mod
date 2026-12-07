@@ -145,6 +145,7 @@ void NetService::service() {
     status_.address[i] = '\0';
     CmDNSDaemon::Get();  // answers drumbox.local
     web_ = new WebServer(card_, this);
+    web_->setEditor(editor_);
     new WebTask(net_, web_);
     serving_ = true;
     status_.state = NetState::Up;

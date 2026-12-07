@@ -3,6 +3,7 @@
 #include <circle/machineinfo.h>
 
 #include "ui/param_page.h"
+#include "web_bridge.h"
 
 namespace {
 
@@ -27,6 +28,8 @@ MidiQueue CKernel::usbQueues_[CKernel::kUsbMidiPorts];
 SpscQueue<SyncEvent, 64> CKernel::syncQueues_[CKernel::kUsbMidiPorts];
 MidiQueue CKernel::serialQueue_;
 MidiQueue CKernel::clockQueue_;
+// The web editor's queue and snapshot (about 9 KB): static, not on the stack.
+static WebBridge gWebBridge;
 
 CKernel::CKernel()
     : cpu_(CPUSpeedMaximum),
@@ -120,6 +123,9 @@ boolean CKernel::Initialize() {
     record_ = new RecordControl(synth_, writer_);
     net_ = new NetService(&sd_, writer_);
     console_.attach(record_, net_);
+    gWebBridge.setPool(&pool_);
+    console_.attachWeb(&gWebBridge);
+    net_->setEditor(&gWebBridge);
     new RecordTask(writer_);
 
     enterStage(Stage::Audio);

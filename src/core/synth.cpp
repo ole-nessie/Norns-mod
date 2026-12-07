@@ -288,6 +288,13 @@ void Synth::toggleSolo(int midiChannel) {
     __atomic_fetch_xor(&soloMask_, 1u << midiChannel, __ATOMIC_RELAXED);
 }
 
+void Synth::setMute(int midiChannel, bool solo, bool on) {
+    if (midiChannel < 0 || midiChannel >= kChannels) return;
+    uint32_t& mask = solo ? soloMask_ : muteMask_;
+    if (on) __atomic_fetch_or(&mask, 1u << midiChannel, __ATOMIC_RELAXED);
+    else __atomic_fetch_and(&mask, ~(1u << midiChannel), __ATOMIC_RELAXED);
+}
+
 void Synth::clearMutes() {
     __atomic_store_n(&muteMask_, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&soloMask_, 0u, __ATOMIC_RELAXED);
@@ -462,6 +469,7 @@ void Synth::perform(const SynthCommand& command) {
         case SynthOp::LoadPads: loadStagedPads(command.a); break;
         case SynthOp::SelectPad: selectPad(command.a, command.b); break;
         case SynthOp::ClearMutes: clearMutes(); break;
+        case SynthOp::SetMute: setMute(command.a, command.b != 0, command.c != 0); break;
         case SynthOp::Record: {
             char codes[kChannels][5] = {};
             for (int ch = 0; ch < kChannels; ++ch) {

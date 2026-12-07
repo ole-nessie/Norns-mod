@@ -16,6 +16,7 @@
 #include "file_storage.h"
 #include "host.h"
 #include "recorder.h"
+#include "web_bridge.h"
 #include "web_server.h"
 #include "web_thread.h"
 #include "keyboard.h"
@@ -218,7 +219,11 @@ int main(int argc, char** argv) {
     static RecordControl record(synth, &writer);
     static DesktopHost host(files, writer, opt.webPort);
     console.attach(&record, &host);
+    static WebBridge bridge;
+    bridge.setPool(&pool);
+    console.attachWeb(&bridge);
     static WebServer web(&files, &host);
+    web.setEditor(&bridge);
     WebThread webThread;
     if (opt.webPort > 0) webThread.start(&web, opt.webPort);
     console.loadStartup();

@@ -7,6 +7,7 @@
 #include "storage.h"
 #include "synth.h"
 #include "ui/canvas.h"
+#include "ui/console_files.h"
 
 namespace {
 
@@ -22,6 +23,10 @@ constexpr uint32_t kNoticeMs = 900;
 constexpr uint32_t kSaveHoldMs = 1000;
 constexpr int kNameLen = 8;
 const char kGlyphs[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
+
+}  // namespace
+
+namespace console_files {
 
 void twoDigits(int n, char* out) {
     if (n < 0) n = 0;
@@ -58,7 +63,9 @@ void fileName(char* out, const char* prefix, int slot) {
 ProjectData gProject;
 uint8_t gProjectFile[kProjectBytes];
 
-}  // namespace
+}  // namespace console_files
+
+using namespace console_files;
 
 void Console::send(const SynthCommand& command) { synth_.post(command); }
 
@@ -199,6 +206,7 @@ void Console::clearSet(int slot) {
     fileName(name, "set", slot);
     storage_->write(name, gProjectFile, 0);
     if (cache_) cache_->setOk[slot - 1] = false;
+    libraryDirty_ = true;
 }
 
 void Console::clearKit(int slot) {
@@ -207,19 +215,26 @@ void Console::clearKit(int slot) {
     fileName(name, "kit", slot);
     storage_->write(name, gProjectFile, 0);
     if (cache_) cache_->kitOk[slot - 1] = false;
+    libraryDirty_ = true;
 }
 
-bool Console::saveProject(int slot) {
+bool Console::saveProject(int slot, const char* name) {
     ProjectData& p = gProject;
     captureSet(p.state);
-    copyEditedName(p.name, sizeof p.name);
+    if (name) {
+        memset(p.name, 0, sizeof p.name);
+        copyText(p.name, sizeof p.name, name);
+    } else {
+        copyEditedName(p.name, sizeof p.name);
+    }
     memcpy(p.state.name, p.name, sizeof p.name);
     for (int i = 0; i < kSetSlots; ++i) p.setOk[i] = readSet(i + 1, p.sets[i]);
     for (int i = 0; i < kKitSlots; ++i) p.kitOk[i] = readKit(i + 1, p.kits[i]);
     const int n = encodeProject(p, 1, gProjectFile, kProjectBytes);
-    char name[20];
-    fileName(name, "proj", slot);
-    return n > 0 && storage_->write(name, gProjectFile, n);
+    char file[20];
+    fileName(file, "proj", slot);
+    projectsDirty_ = true;
+    return n > 0 && storage_->write(file, gProjectFile, n);
 }
 
 bool Console::loadProject(int slot) {
@@ -251,6 +266,7 @@ bool Console::loadProject(int slot) {
         else clearKit(i + 1);
     }
     applySet(p.state, true, true);
+    libraryDirty_ = true;
     setSlot_ = 0;
     for (int ch = 0; ch < kChannels; ++ch) {
         synth_.setKitLabel(ch, "");
@@ -323,6 +339,7 @@ bool Console::writeSet(int slot, const SetData& set, uint32_t sequence) {
         cache_->sets[slot - 1] = set;
         cache_->setOk[slot - 1] = true;
     }
+    libraryDirty_ = true;
     return true;
 }
 
@@ -337,6 +354,7 @@ bool Console::writeKit(int slot, const KitData& kit, uint32_t sequence) {
         cache_->kits[slot - 1] = kit;
         cache_->kitOk[slot - 1] = true;
     }
+    libraryDirty_ = true;
     return true;
 }
 
@@ -419,6 +437,8 @@ void Console::notify(const char* text, uint32_t nowMs) {
     for (; text[i] && i < 15; ++i) notice_[i] = text[i];
     notice_[i] = '\0';
     noticeUntilMs_ = nowMs + kNoticeMs;
+    copyText(lastNotice_, sizeof lastNotice_, notice_);
+    ++noticeCount_;
     back_ = mode_;
     mode_ = Mode::Notice;
     drawn_ = false;
@@ -800,6 +820,7 @@ void Console::tick(uint32_t nowMs, bool playing) {
     }
     serviceRecord(nowMs);
     serviceSaveHold(nowMs);
+    serviceWeb(nowMs);
     const uint32_t serial = synth_.editSerial();
     if (serial != seenSerial_) {
         seenSerial_ = serial;

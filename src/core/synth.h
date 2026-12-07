@@ -53,6 +53,7 @@ enum class SynthOp : uint8_t {
     SelectPad,
     ClearMutes,
     Record,  // a = RecAction; the spec is what record() stored
+    SetMute,  // a = channel, b = 0 mute / 1 solo, c = on
 };
 
 constexpr int8_t kPadEngineParam = 16;
@@ -177,6 +178,7 @@ public:
     void toggleMute(int midiChannel);
     void toggleSolo(int midiChannel);
     void clearMutes();
+    void setMute(int midiChannel, bool solo, bool on);
     // Machine, parameters, pads and channel strip; then shows the target.
     void copyChannel(int from, int to);
     void setHold(HoldBit hold, bool on);

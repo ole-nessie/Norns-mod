@@ -2,6 +2,9 @@
 
 #include <string.h>
 
+#include "web_out.h"
+#include "web_page.h"
+
 extern const char kFirmwareMagic[] = "DRUMBOX-FIRMWARE-1";
 
 namespace {
@@ -94,34 +97,6 @@ bool listedBefore(const FileInfo& a, const FileInfo& b) {
     if (rank(a.name) != rank(b.name)) return rank(a.name) < rank(b.name);
     return strcmp(a.name, b.name) < 0;
 }
-
-// Buffers small writes into one send.
-class Out {
-public:
-    explicit Out(WebConnection& c) : c_(c) {}
-    ~Out() { flush(); }
-    Out& operator<<(const char* text) {
-        const int n = static_cast<int>(strlen(text));
-        if (used_ + n > static_cast<int>(sizeof buf_)) flush();
-        if (n > static_cast<int>(sizeof buf_)) {
-            ok_ = ok_ && c_.send(text, n);
-            return *this;
-        }
-        memcpy(buf_ + used_, text, static_cast<size_t>(n));
-        used_ += n;
-        return *this;
-    }
-    void flush() {
-        if (used_ > 0) ok_ = ok_ && c_.send(buf_, used_);
-        used_ = 0;
-    }
-
-private:
-    WebConnection& c_;
-    char buf_[1400];
-    int used_ = 0;
-    bool ok_ = true;
-};
 
 const char kStyle[] =
     "<style>"
@@ -250,6 +225,7 @@ void WebServer::reply(WebConnection& c, int status, const char* text) {
                          : status == 404 ? "Not Found"
                          : status == 409 ? "Conflict"
                          : status == 413 ? "Payload Too Large"
+                         : status == 503 ? "Service Unavailable"
                                          : "Internal Server Error";
     char head[200];
     char* p = putText(head, "HTTP/1.1 ");
@@ -289,6 +265,13 @@ bool WebServer::readHeader(WebConnection& c) {
     i = 0;
     while (*p && *p != ' ' && *p != '?' && i < static_cast<int>(sizeof path_) - 1) path_[i++] = *p++;
     path_[i] = '\0';
+    query_[0] = '\0';
+    if (*p == '?') {
+        ++p;
+        i = 0;
+        while (*p && *p != ' ' && i < static_cast<int>(sizeof query_) - 1) query_[i++] = *p++;
+        query_[i] = '\0';
+    }
 
     for (const char* line = strstr(header_, "\r\n"); line && line < end; line = strstr(line + 2, "\r\n")) {
         if (startsWithNoCase(line + 2, "content-length:")) {
@@ -315,6 +298,8 @@ void WebServer::serve(WebConnection& c) {
         if (!safeName(name)) reply(c, 404, "No such recording");
         else if (get) download(c, name);
         else remove(c, name);
+    } else if (strncmp(path_, "/api/", 5) == 0) {
+        api(c);
     } else if (strcmp(path_, "/firmware") == 0 && (strcmp(method_, "PUT") == 0 || strcmp(method_, "POST") == 0)) {
         firmware(c);
     } else {
@@ -328,9 +313,19 @@ void WebServer::page(WebConnection& c) {
            "Connection: close\r\n\r\n";
     out << "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>drumbox</title>"
-        << kStyle << "</head><body><h1>drumbox</h1><p class=\"v\">firmware " << host_->version() << "</p>";
-
-    out << "<h2>Recordings</h2>"
+        << kStyle;
+    if (bridge_) out << kEditorStyle;
+    out << "</head><body><h1>drumbox</h1><p class=\"v\">firmware " << host_->version() << "</p>";
+    if (bridge_) {
+        out << "<nav><a href=\"#edit\">Edit</a><a href=\"#lib\">Library</a><a href=\"#rec\">Recordings</a>"
+               "<a href=\"#fw\">Firmware</a></nav><div id=\"status\"></div>";
+    }
+    out << "<main>";
+    if (bridge_) {
+        out << "<section id=\"t-edit\"><div id=\"edit\"><p class=\"empty\">Loading...</p></div></section>"
+               "<section id=\"t-lib\" hidden><div id=\"lib\"><p class=\"empty\">Loading...</p></div></section>";
+    }
+    out << "<section id=\"t-rec\"" << (bridge_ ? " hidden" : "") << "><h2>Recordings</h2>"
            "<div id=\"pl\" hidden><div class=\"ph\"><button id=\"pbtn\" onclick=\"toggle()\">&#9654;</button>"
            "<b id=\"pname\"></b><span id=\"ptime\"></span>"
            "<label><input type=\"checkbox\" id=\"loop\" onchange=\"if(playing)start(pos())\"> loop</label></div>"
@@ -382,11 +377,13 @@ void WebServer::page(WebConnection& c) {
         i = end;
     }
 
-    out << "<h2>Firmware</h2><p>Upload a <b>kernel8.img</b> built for the drumbox. The norns asks before it "
+    out << "</section><section id=\"t-fw\"" << (bridge_ ? " hidden" : "") << "><h2>Firmware</h2><p>Upload a <b>kernel8.img</b> built for the drumbox. The norns asks before it "
            "installs it, and keeps the old one as kernel8.old on the card.</p>"
            "<input type=\"file\" id=\"fw\" accept=\".img\"> <button onclick=\"up()\">Upload</button>"
-           "<p id=\"fwmsg\"></p>"
-        << kScript << kPlayer << "</body></html>";
+           "<p id=\"fwmsg\"></p></section></main><div id=\"toast\"></div>"
+        << kScript << kPlayer;
+    if (bridge_) out << kEditorScript;
+    out << "</body></html>";
 }
 
 void WebServer::download(WebConnection& c, const char* name) {

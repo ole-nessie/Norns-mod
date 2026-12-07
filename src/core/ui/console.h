@@ -9,6 +9,8 @@ class Canvas;
 class Host;
 class RecordControl;
 class Storage;
+class WebBridge;
+struct WebOp;
 
 // Every saved set and kit, read once at startup and kept in step with saves,
 // so a program change or a kit encoder turn needs no card access. About 16 KB:
@@ -39,6 +41,10 @@ public:
         record_ = record;
         host_ = host;
     }
+
+    // The web editor: its edits arrive through the bridge and are applied in
+    // tick(), which also publishes what the page shows.
+    void attachWeb(WebBridge* bridge) { web_ = bridge; }
 
     bool open() const { return mode_ != Mode::Play; }
     void handle(const PanelEvent& event, uint32_t nowMs);
@@ -73,7 +79,8 @@ private:
     bool readSet(int slot, SetData& set);
     // A saved set, or the built-in one in that slot.
     bool recallSet(int slot, SetData& set);
-    bool saveProject(int slot);
+    // `name` null: the name edited on the save screen.
+    bool saveProject(int slot, const char* name = nullptr);
     bool loadProject(int slot);
     // Empties a slot on the card: a zero-length file reads as empty.
     void clearSet(int slot);
@@ -102,6 +109,13 @@ private:
     void drawPages(Canvas& canvas, uint32_t nowMs);
     void serviceRecord(uint32_t nowMs);
     void recordToggle(uint32_t nowMs);
+    // web_ops.cpp: the web editor.
+    void serviceWeb(uint32_t nowMs);
+    void applyWebOp(const WebOp& op, uint32_t nowMs);
+    void publishWeb(uint32_t nowMs);
+    void webNotice(const char* text, uint32_t nowMs);
+    bool renameProject(int slot, const char* name);
+    bool importProject(int slot);
 
     Synth& synth_;
     Storage* storage_;
@@ -136,4 +150,10 @@ private:
     uint32_t seenTakes_ = 0;
     Mode beforeFirmware_ = Mode::Play;
     uint8_t netChoice_ = 0;
+    WebBridge* web_ = nullptr;
+    uint32_t webPublishedMs_ = 0;
+    bool libraryDirty_ = true;
+    bool projectsDirty_ = true;
+    char lastNotice_[16] = {};
+    uint32_t noticeCount_ = 0;
 };

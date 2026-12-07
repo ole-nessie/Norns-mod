@@ -14,6 +14,7 @@
 #include "ui/canvas.h"
 #include "ui/console.h"
 #include "ui/param_page.h"
+#include "web_bridge.h"
 
 namespace {
 
@@ -1130,6 +1131,83 @@ void testProject() {
 
 void runRecordTests(int& fails);
 
+// The web page edits through the bridge; the console applies the ops on its
+// own loop and publishes what the page shows.
+void testWebEditor() {
+    static Rig r;
+    static MemoryStorage disk;
+    static PresetCache cache;
+    static Console console(r.synth, &disk, &cache);
+    static WebBridge bridge;
+    static WebSnapshot snap;
+    bridge.setPool(&r.pool);
+    console.attachWeb(&bridge);
+    console.loadStartup();
+    uint32_t now = 0;
+    auto step = [&]() {
+        now += 200;
+        console.tick(now);
+        r.pump();
+        console.tick(now + 150);  // published after the synth took the op
+        return bridge.read(snap);
+    };
+    auto op = [&](WebOpCode code, int a, int b, int c, const char* name = nullptr) {
+        WebOp o;
+        o.op = code;
+        o.a = static_cast<uint8_t>(a);
+        o.b = static_cast<uint8_t>(b);
+        o.c = static_cast<uint8_t>(c);
+        if (name) webCleanName(name, o.name);
+        expect(bridge.push(o), "web: op queued");
+        step();
+    };
+
+    expect(step(), "web: a snapshot is published");
+    const uint32_t v0 = snap.version;
+    step();
+    expect(snap.version == v0, "web: version stays while nothing changes");
+
+    op(WebOpCode::Param, 1, SidVoice::PW, 99);
+    expect(r.synth.view(1).value(SidVoice::PW) == 99, "web: a parameter reaches the synth");
+    expect(snap.version != v0, "web: the change bumps the version");
+
+    op(WebOpCode::Mute, 0, 0, 1);
+    expect(snap.muteMask & 1, "web: mute shows in the snapshot");
+    op(WebOpCode::Mute, 0, 0, 0);
+    expect(!(snap.muteMask & 1), "web: unmute");
+
+    char clean[9];
+    webCleanName("my jam! too long", clean);
+    expect(!strcmp(clean, "MY JAM-"), "web: names are cleaned and cut");
+
+    const uint32_t lib0 = snap.libraryVersion;
+    op(WebOpCode::SetSave, 3, 0, 0, "groove");
+    expect(snap.setState[2] == kSlotSaved && !strncmp(snap.setNames[2], "GROOVE", 6), "web: set saved with its name");
+    expect(snap.libraryVersion != lib0, "web: library version moves");
+    op(WebOpCode::SetRename, 3, 0, 0, "beats");
+    expect(!strncmp(snap.setNames[2], "BEATS", 5), "web: set renamed");
+    op(WebOpCode::SetClear, 3, 0, 0);
+    expect(snap.setState[2] == kSlotEmpty, "web: set cleared");
+
+    op(WebOpCode::ProjSave, 2, 0, 0, "live");
+    expect(snap.projState[1] == kSlotSaved && !strncmp(snap.projNames[1], "LIVE", 4), "web: project saved");
+    op(WebOpCode::ProjRename, 2, 0, 0, "show");
+    expect(!strncmp(snap.projNames[1], "SHOW", 4), "web: project renamed");
+
+    // Import: a good file lands in its slot, a bad one is refused and leaves it empty.
+    uint8_t buf[kProjectBytes];
+    int len = 0;
+    expect(disk.read("proj_02.bin", buf, kProjectBytes, &len) && len > 0, "web: project on the card");
+    disk.write(kWebImportFile, buf, len);
+    op(WebOpCode::ProjImport, 5, 0, 0);
+    expect(snap.projState[4] == kSlotSaved && !strncmp(snap.projNames[4], "SHOW", 4), "web: project imported");
+    disk.write(kWebImportFile, reinterpret_cast<const uint8_t*>("not a project"), 13);
+    op(WebOpCode::ProjImport, 6, 0, 0);
+    expect(snap.projState[5] == kSlotEmpty && !strcmp(snap.notice, "BAD FILE"), "web: a bad upload is refused");
+    op(WebOpCode::ProjClear, 5, 0, 0);
+    expect(snap.projState[4] == kSlotEmpty, "web: project cleared");
+}
+
 int main() {
     testRelative();
     testController();
@@ -1153,6 +1231,7 @@ int main() {
     testIdleControls();
     testSetPads();
     testProject();
+    testWebEditor();
     runRecordTests(fails);
     printf(fails ? "%d failed\n" : "core tests ok\n", fails);
     return fails ? 1 : 0;

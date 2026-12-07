@@ -6,6 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Work is on `main` (`bsp-and-storage` is behind it). Build from `main`.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
+- The web editor and library (below) are built and tested on the desktop, not yet on the norns.
 - Tested on the norns (2026-12-07): recording (TAKE and LOOP AUTO), WiFi, drumbox.local, the web player and firmware upload. The card is one FAT32 partition.
 - Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
@@ -39,6 +40,15 @@ The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns 
 
 Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Confirmed on the norns by the user. Downloads run at about 200 KB/s over WiFi, so a long take takes a while to load: a later improvement could stream or load a lower-resolution waveform first. 
 
+## 2026-12-07: web editor and library (not yet on the norns)
+
+The drumbox.local page has tabs: **Edit**, **Library**, Recordings, Firmware.
+- **Edit**: channel bar, machine select, mute/solo, every parameter page, MIX strip, master effects; DRUMS shows a pad grid with the pad's engine and pages. Knob moves on the norns show up within 250 ms.
+- **Library**: sets (16), kits (64, saved from or loaded onto a chosen channel; a single-drum kit onto a DRUMS channel goes to its selected pad), projects (8): load, save with a name, rename, clear; project download and upload.
+- How: the web task never touches the synth. `WebBridge` (src/core/web_bridge.*) carries `WebOp`s in an SPSC queue to `Console::serviceWeb` (src/core/ui/web_ops.cpp, called from `tick`), which applies them like panel edits and publishes a `WebSnapshot` (seqlock) every 100 ms; its version moves only when something changed, and the library part is rebuilt only after a save/rename/clear. The page polls `/api/state?v=&lib=` every 250 ms and gets 204 when nothing changed. All page requests are serialized in one JS queue (the norns serves one connection at a time), and repeated moves of one slider are merged.
+- Uploaded projects go to `proj_up.bin` first and are checked before they replace a slot.
+- Tested on the desktop: every op through curl, the page in a browser (desktop and phone width), `testWebEditor` in core_tests. Kernel ends at 0x298BC0 (limit 0x480000).
+
 ## Test on the norns
 
 First run `scripts/setup-pi.sh` (rebuilds Circle with WiFi), `scripts/build-pi.sh`, and copy **all** of `dist/sdcard/` (now with a `firmware/` folder and `wpa_supplicant.conf.example`).
@@ -52,13 +62,15 @@ The BeatStep Pro template needs the DRUMS-session entries first (MCC, channel 16
 5. RECORD, LOOP, AUTO with the DEMO pattern: LENGTH shows the bars after two loops; the file loops cleanly in a DAW.
 6. Clock forwarding to the BeatStep Pro stays steady while a take with stems is written.
 7. NETWORK: put `wpa_supplicant.conf` on the card, set WIFI, restart: NETWORK shows UP and an address; drumbox.local opens from a Mac; download a take; delete one; audio stays clean while downloading. Also try CABLE.
-8. Firmware: upload this same `kernel8.img` from the page, K3: it restarts into it and `kernel8.old` is on the card.
+8. Web editor: move sliders on the Edit tab while a pattern plays (listen for clicks, check CPU); turn a norns knob and watch the page follow; save, rename, load a set and a kit from Library; download a project and upload it into another slot.
+9. Firmware: upload this same `kernel8.img` from the page, K3: it restarts into it and `kernel8.old` is on the card.
 
 ## Open issues and next steps
 
 - Everything above is untested on hardware. Unknowns: SD write speed with stems (SDHOST is PIO: about 40 µs of IRQ time per 512-byte block), WiFi driver load on the audio IRQ. Network: WiFi, drumbox.local and firmware upload work on the user's network.
 - BeatStep Pro setup over USB SysEx (section 2 of the plan) is not built. Its SysEx facts are community reverse engineering: check them on the unit first.
-- No per-pad mutes on DRUMS. The web page has no password (network is off by default).
+- No per-pad mutes on DRUMS. The web page has no password (network is off by default): anyone on the network can edit and overwrite saves.
+- Web editor follows by polling (250 ms). A persistent connection (WebSocket/SSE) would be smoother but needs the web server to keep more than one connection.
 - The Octatrack menu names for program change send are from memory; check them on the unit.
 
 ## Build, run, test

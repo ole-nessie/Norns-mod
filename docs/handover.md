@@ -26,7 +26,9 @@ The synth is a sound module. It follows notes and control-change messages. It do
 | `third_party/glcdfont.h` | 5x7 font for the OLED. |
 | `tests/core_tests.cpp`, `tests/record_tests.cpp` | Offline checks of the core, run by `ctest`. |
 | `src/core/recorder.*` | WAV recording: ring, writer, loop detector, REC logic. |
-| `src/core/web_server.*` | The drumbox.local page: list, download, delete, firmware upload. |
+| `src/core/web_server.*` | The drumbox.local page: HTTP, recordings (list, download, delete, player), firmware upload. |
+| `src/core/web_api.cpp`, `src/core/web_page.*` | The page's editor and library: JSON API (`/api/meta`, `/api/state`, `/api/op`, `/api/proj/N`) and its script. |
+| `src/core/web_bridge.*`, `src/core/ui/web_ops.cpp` | Edits from the page: a queue of ops into the console's loop, and a snapshot back to the page. |
 | `src/pi/net_service.*` | Pi network (WiFi or cable), mDNS, web task, recorder task, firmware swap. |
 | `docs/beatstep-pro-setup.md` | Arturia MIDI Control Center template, and how the Octatrack sits next to it. |
 
@@ -320,6 +322,6 @@ The clock path adds the main-loop delay, including the OLED transfer every 33 ms
 
 CHORD is quieter than the other machines at default settings (about 0.11 peak against SID's 0.38): a 0.28 gain constant, the sum divided by the note count, and VOL starting at 96. Not changed yet.
 
-Recording, WiFi and the firmware update are built and tested on the desktop only (2026-12-06): card write speed, WiFi stability and the audio load with the network on are unmeasured on the norns. The web page has no password.
+Recording, WiFi and the firmware update were built on the desktop (2026-12-06) and confirmed on the norns (2026-12-07). The web editor and library (2026-12-07) are tested on the desktop only: card write speed, WiFi stability and the audio load with the network on are unmeasured on the norns. The web page has no password.
 
 Master effects and the channel strip cannot be p-locked from the Octatrack. There is no DIN MIDI output. `EFM BD` is compiled and unused by the menu. The BSP, storage, clock path and master volume were tried on the norns on 2026-12-06 and work.
