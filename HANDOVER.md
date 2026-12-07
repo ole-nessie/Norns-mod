@@ -21,7 +21,7 @@ Two pieces of work, **neither tested on the norns yet**:
 
 ## 2026-12-07: drumbox.local fix
 
-On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Built into `dist/sdcard/kernel8.img`, **not yet tried on the norns** (install it from the page by address, then check `ping drumbox.local`).
+On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Installed over WiFi with the page's firmware upload and **confirmed on the norns**: `drumbox.local` resolves from the Mac and the page opens. (The firmware update itself works too.) The page's version line still showed the 2026-12-06 build date, because only Circle changed and the file holding the date was not recompiled.
 
 ## Test on the norns
 
@@ -40,7 +40,7 @@ The BeatStep Pro template needs the DRUMS-session entries first (MCC, channel 16
 
 ## Open issues and next steps
 
-- Everything above is untested on hardware. Unknowns: SD write speed with stems (SDHOST is PIO: about 40 µs of IRQ time per 512-byte block), WiFi driver load on the audio IRQ. Network: WiFi and the page work by address; drumbox.local needs the patched image (above).
+- Everything above is untested on hardware. Unknowns: SD write speed with stems (SDHOST is PIO: about 40 µs of IRQ time per 512-byte block), WiFi driver load on the audio IRQ. Network: WiFi, drumbox.local and firmware upload work on the user's network.
 - BeatStep Pro setup over USB SysEx (section 2 of the plan) is not built. Its SysEx facts are community reverse engineering: check them on the unit first.
 - No per-pad mutes on DRUMS. The web page has no password (network is off by default).
 - The Octatrack menu names for program change send are from memory; check them on the unit.
