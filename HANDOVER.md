@@ -31,8 +31,8 @@ The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns 
 - **Firmwares that would not start (fixed):** the image plus its static data had grown past Circle's 2 MB `KERNEL_MAX_SIZE` (`_end` 0x281c70 > 0x280000; the web player's page text tipped it over), so the start-up stack overwrote it and the Pi hung at power-up. After K3 the OLED keeps the last picture, so it looked like the firmware screen froze. Circle is now configured with `--kernel-max-size 4` (setup-pi.sh; Circle and its addons are rebuilt when the flags change), and build-pi.sh fails if `_end` passes the limit.
 - An SD patch (yield while Circle waits for a card transfer) was blamed first and dropped; it was probably innocent, but the 32 KB writer slices do the job without touching Circle.
 - **Recovery** when a firmware does not start: card into the Mac, rename `kernel8.old` (the previous one) to `kernel8.img`.
-- **Card space**: the drumbox writes to the card's FAT `boot` partition, which on the norns card is about 42 MB (20 MB free): a minute or so of 24-bit stereo. The rest of the card is the norns Linux partition and 11.7 GB unpartitioned. Recording needs its own FAT partition (next step).
-- The user's card has the oversized 4e86d1b build as `kernel8.img` and the good 45becbd as `kernel8.old`: put the new build on from the Mac. Nothing from this session is confirmed on the norns yet.
+- **Card space (done)**: the norns card's FAT `boot` partition was only 42 MB. With the user's OK the card was erased as one 15.6 GB FAT32 partition `DRUMBOX` (the norns Linux system is gone from it) and the drumbox files, sets, recordings and WiFi settings were copied back.
+- The user's card has the 7d2dd6f build (4 MB kernel area) as `kernel8.img` and the good 45becbd as `kernel8.old`. Not yet started on the norns.
 
 ## 2026-12-07: player on the web page
 

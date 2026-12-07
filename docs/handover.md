@@ -65,7 +65,7 @@ scripts/setup-pi.sh    # once
 scripts/build-pi.sh
 ```
 
-Copy the contents of `dist/sdcard/` to the FAT boot partition of the norns card. `config.txt` forces 64-bit mode and `kernel8.img`. Files the synth writes (`SD:/drumbox/`) live on that same partition. A failed SD mount still boots; saves then fail and the screen says the card is missing.
+Copy the contents of `dist/sdcard/` to a card erased as one FAT32 partition (MBR); the Pi boots from the first FAT partition. The norns card's 45 MB `boot` partition also works but leaves almost no room for recordings. `config.txt` forces 64-bit mode and `kernel8.img`. Files the synth writes (`SD:/drumbox/`) live on that same partition. A failed SD mount still boots; saves then fail and the screen says the card is missing.
 
 Circle is configured with `USE_USB_FIQ` so USB can pre-empt the audio IRQ, and `NO_BUSY_WAIT` so a task waiting on the card or USB lets the other tasks run (see Recording). Leave both in place. `setup-pi.sh` reconfigures and rebuilds Circle when the flags change (it remembers them in `pi-deps/circle/.drumbox-flags`); after pulling this change, run it once. The audio path is a 128-frame DMA chunk, about 2.7 ms at 48 kHz.
 

@@ -16,4 +16,4 @@ scripts/setup-pi.sh
 scripts/build-pi.sh
 ```
 
-`scripts/build-pi.sh` writes the SD card files to `dist/sdcard/`. Copy that folder onto the FAT boot partition.
+`scripts/build-pi.sh` writes the SD card files to `dist/sdcard/`. Copy that folder onto the card. Best is a card erased as one FAT32 partition (macOS: `diskutil eraseDisk FAT32 DRUMBOX MBRFormat /dev/diskN`): recordings get the whole card. On the norns card's own FAT `boot` partition there is room for about a minute of recording.

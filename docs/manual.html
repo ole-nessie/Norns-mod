@@ -305,7 +305,7 @@ footer{padding:30px 0 50px;color:var(--soft);font-size:14px}
   <div>
     <h2>Start</h2>
     <ol class="steps">
-      <li>Copy everything in <code>dist/sdcard/</code> onto the FAT boot partition of the norns SD card and boot.</li>
+      <li>Copy everything in <code>dist/sdcard/</code> onto the SD card and boot. Use a card erased as one FAT32 partition, so recordings have the whole card. The norns card's own <code>boot</code> partition works too, but holds only about a minute of recording.</li>
       <li>Plug the Octatrack's MIDI out into a USB MIDI interface, and the interface into the norns. Plug the BeatStep Pro in on its own USB cable. Up to four USB MIDI devices work at once; DIN MIDI in works too.</li>
       <li>Take audio from the norns outputs. Use the master volume (encoder 16) to set the level for your sound card.</li>
       <li>On the BeatStep Pro press <kbd>CNTRL/SEQ</kbd> to enter Control Mode. It must hold the drumbox template (see <a href="#setup">Controller setup</a>).</li>
