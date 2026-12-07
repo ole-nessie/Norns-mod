@@ -28,14 +28,15 @@ On the norns, WiFi came up and the page opened at its address (http://192.168.0.
 The first try on the norns: LOOP AUTO never started, and a TAKE froze the norns (its time showed 0:00, 0:07, 0:21..., then no button reacted).
 - **Freeze**: Circle waits for every SD card transfer in a busy loop (`CMMCHost::RequestSync`), and the writer wrote 2 MB at a time, so the main loop (buttons, screen, clock forwarding) got a turn only every few seconds. Now `RecordWriter::service()` writes about 32 KB (32 KB track buffers), returns true when more is waiting, and `RecordTask` then only yields. The desktop and the tests call it until it returns false.
 - **AUTO**: the detector demanded that every note since Start repeats. Now a period fits when the last two periods (at least the last two bars) hold the same notes; when full it forgets the oldest half.
-- **Do not make Circle's SD wait yield.** A first fix (a patch that called `Yield()` in `RequestSync`) froze the norns on the firmware screen, and the next build with it hung at power-up (one green blink, then nothing). The user's card was repaired on the Mac by putting back the 45becbd build; the hanging one is on the card as `kernel8.bad`. Why it hangs is not known (no HDMI log yet). The patch is gone from `scripts/patches/`.
+- **Firmwares that would not start (fixed):** the image plus its static data had grown past Circle's 2 MB `KERNEL_MAX_SIZE` (`_end` 0x281c70 > 0x280000; the web player's page text tipped it over), so the start-up stack overwrote it and the Pi hung at power-up. After K3 the OLED keeps the last picture, so it looked like the firmware screen froze. Circle is now configured with `--kernel-max-size 4` (setup-pi.sh; Circle and its addons are rebuilt when the flags change), and build-pi.sh fails if `_end` passes the limit.
+- An SD patch (yield while Circle waits for a card transfer) was blamed first and dropped; it was probably innocent, but the 32 KB writer slices do the job without touching Circle.
 - **Recovery** when a firmware does not start: card into the Mac, rename `kernel8.old` (the previous one) to `kernel8.img`.
 - **Card space**: the drumbox writes to the card's FAT `boot` partition, which on the norns card is about 42 MB (20 MB free): a minute or so of 24-bit stereo. The rest of the card is the norns Linux partition and 11.7 GB unpartitioned. Recording needs its own FAT partition (next step).
-- The current `dist/sdcard/kernel8.img` (these fixes plus the web player) is **not yet on the norns**.
+- The user's card has the oversized 4e86d1b build as `kernel8.img` and the good 45becbd as `kernel8.old`: put the new build on from the Mac. Nothing from this session is confirmed on the norns yet.
 
 ## 2026-12-07: player on the web page
 
-Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari. (The build that hung at power-up had the player too, but also the SD patch; the player is only page text.)
+Each file on the drumbox.local page has a play button. The player (sticky at the top) loads the whole WAV with `fetch`, decodes 16/24-bit PCM itself in JS (no reliance on the browser's WAV support), draws a min/max waveform on a canvas, and plays with Web Audio: click to seek, space to pause, a loop switch. All in `kPlayer` in `src/core/web_server.cpp`. Tried in the desktop build (Chrome engine); not yet on the norns or in Safari. 
 
 ## Test on the norns
 
@@ -82,6 +83,7 @@ ctest --test-dir build   # tests/core_tests.cpp
 - Keep edits on the audio side (`Synth::post` / controller), like everything else.
 - The Pi main loop must call `scheduler_.Yield()` every pass, or the recorder's writer and the network never run. Anything that waits on the card or USB from a task now yields (NO_BUSY_WAIT).
 - Clock and transport reach `Synth::handle` (statuses 0xF0 and up go to the recorder before anything else). Don't let them reach the controller.
+- Watch the line `Kernel ends at ..., limit ...` from build-pi.sh: statics count, not only code.
 - The SD card transfer runs in Circle's SDHOST interrupt (PIO) while the caller spins: any card write stops every task until it is done. Keep card writes small and out of the main loop during a take.
 - Circle is downloaded, not in git: our changes to it live in `scripts/patches/circle-*.patch` (made with `diff -u`, applied by `setup-pi.sh`). After editing Circle, regenerate the patch.
 - `RecordControl` and `LoopDetector` are big: static storage only. `Synth` is about 28 KB on the kernel stack.

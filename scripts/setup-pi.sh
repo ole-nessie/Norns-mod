@@ -59,10 +59,16 @@ done
 # NO_BUSY_WAIT: a card or USB transfer started from a task lets the other
 # tasks run while it waits. The recorder's writer task needs that, or a slow
 # card would stall the main loop (and the clock it forwards).
-flags="-d USE_USB_FIQ -d NO_BUSY_WAIT"
+# --kernel-max-size: the image plus its static data (.bss) must end below
+# 0x80000 + this, or the start-up stack overwrites it and the Pi hangs at
+# power-up. build-pi.sh checks it.
+flags="-d USE_USB_FIQ -d NO_BUSY_WAIT --kernel-max-size 4"
 if [[ "$(cat .drumbox-flags 2>/dev/null)" != "$flags" ]]; then
     ./configure -r 3 -p aarch64-none-elf- $flags -f
     ./makeall --nosample clean >/dev/null
+    make -C addon/SDCard clean >/dev/null
+    make -C addon/fatfs clean >/dev/null
+    (cd addon/wlan && ./makeall --nosample clean >/dev/null)
     echo "$flags" > .drumbox-flags
 fi
 ./makeall --nosample

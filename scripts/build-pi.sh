@@ -19,7 +19,24 @@ if [[ ! -f "$DEPS/circle/addon/wlan/libwlan.a" ]]; then
     echo "Run scripts/setup-pi.sh again: it now also builds the WiFi libraries." >&2
     exit 1
 fi
+# Circle's settings changed since the last build: rebuild everything.
+if ! cmp -s "$DEPS/circle/.drumbox-flags" "$ROOT/src/pi/.circle-flags"; then
+    make -C "$ROOT/src/pi" clean >/dev/null
+    cp "$DEPS/circle/.drumbox-flags" "$ROOT/src/pi/.circle-flags"
+fi
 make -C "$ROOT/src/pi" -j"$(getconf _NPROCESSORS_ONLN)"
+
+# The image and its static data must end below Circle's KERNEL_MAX_SIZE,
+# or the start-up stack overwrites them and the Pi hangs at power-up.
+max=$(grep -o 'KERNEL_MAX_SIZE=0x[0-9A-Fa-f]*' "$DEPS/circle/Config.mk" | head -1 | cut -d= -f2)
+max=$(( ${max:-0x200000} ))
+end=$(( 0x$(aarch64-none-elf-nm "$ROOT/src/pi/kernel8.elf" | awk '$3 == "_end" {print $1}') ))
+limit=$(( 0x80000 + max ))
+echo "Kernel ends at $(printf 0x%X $end), limit $(printf 0x%X $limit) ($(( (limit - end) / 1024 )) KB to spare)."
+if (( end > limit )); then
+    echo "The kernel is too big for Circle's KERNEL_MAX_SIZE: raise --kernel-max-size in setup-pi.sh." >&2
+    exit 1
+fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
