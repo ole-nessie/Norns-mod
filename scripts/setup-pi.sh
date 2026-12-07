@@ -48,6 +48,13 @@ fi
 
 echo "Building Circle libraries..."
 cd "$DEPS/circle"
+# Our fixes to Circle, each applied once (a reverse dry run succeeds once applied).
+for p in "$ROOT"/scripts/patches/circle-*.patch; do
+    if ! patch -p1 -R --dry-run -s -f < "$p" >/dev/null 2>&1; then
+        echo "Applying $(basename "$p")..."
+        patch -p1 -s -f < "$p"
+    fi
+done
 # USE_USB_FIQ lets USB interrupts pre-empt the audio IRQ, which renders the synth.
 # NO_BUSY_WAIT: a card or USB transfer started from a task lets the other
 # tasks run while it waits. The recorder's writer task needs that, or a slow

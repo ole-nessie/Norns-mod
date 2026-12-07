@@ -1,0 +1,149 @@
+--- a/lib/net/mdnsdaemon.cpp
++++ b/lib/net/mdnsdaemon.cpp
+@@ -379,6 +379,9 @@
+ 
+ int CmDNSDaemon::ParseQuery (const u8 *pBuffer, size_t nBufLen)
+ {
++	// drumbox patch: macOS asks with the unicast-response bit set in the class,
++	// and puts several questions (A and AAAA) in one message, the later ones
++	// with compressed names. Answer if any question asks for our A record.
+ 	const TDNSHeader *pDNSHeader = reinterpret_cast<const TDNSHeader *> (pBuffer);
+ 	if (nBufLen < sizeof *pDNSHeader)
+ 	{
+@@ -386,69 +389,93 @@
+ 	}
+ 
+ 	if (  (pDNSHeader->nFlags & BE (  DNS_FLAGS_QR
+-					| DNS_FLAGS_OPCODE
+-					| DNS_FLAGS_TC))
++					| DNS_FLAGS_OPCODE))
+ 	       != BE (DNS_FLAGS_OPCODE_QUERY)
+ 	    || pDNSHeader->nQDCount == BE (0)
+ 	    || pDNSHeader->nANCount != BE (0))
+ 	{
+ 		return -1;
+ 	}
+-
+-	const u8 *pMsg = pBuffer + sizeof (TDNSHeader);
+ 
+-	CString Name;
+-	u8 uchLen;
+-	boolean bFirst = TRUE;
+-	while (   nBufLen
+-	       && (uchLen = *pMsg++) != 0)
++	unsigned nQuestions = be2le16 (pDNSHeader->nQDCount);
++	size_t nPos = sizeof (TDNSHeader);
++	for (unsigned q = 0; q < nQuestions; q++)
+ 	{
+-		nBufLen--;
+-
+-		if ((uchLen & 0xC0) == 0xC0)	// compression not allowed here
++		CString Name;
++		size_t nRead = nPos;		// where reading goes on
++		size_t nEnd = 0;		// position after the name, once known
++		unsigned nJumps = 0;
++		while (1)
+ 		{
+-			return -1;
++			if (nRead >= nBufLen)
++			{
++				return -1;
++			}
++
++			u8 uchLen = pBuffer[nRead];
++			if ((uchLen & 0xC0) == 0xC0)
++			{
++				if (nRead + 1 >= nBufLen || ++nJumps > 8)
++				{
++					return -1;
++				}
++
++				if (!nEnd)
++				{
++					nEnd = nRead + 2;
++				}
++
++				nRead = ((uchLen & 0x3F) << 8) | pBuffer[nRead+1];
++				continue;
++			}
++
++			if (uchLen & 0xC0)
++			{
++				return -1;
++			}
++
++			nRead++;
++			if (uchLen == 0)
++			{
++				break;
++			}
++
++			if (nRead + uchLen > nBufLen)
++			{
++				return -1;
++			}
++
++			char Label[64];
++			memcpy (Label, pBuffer + nRead, uchLen);
++			Label[uchLen] = '\0';
++			nRead += uchLen;
++
++			if (Name.GetLength ())
++			{
++				Name.Append (".");
++			}
++			Name.Append (Label);
+ 		}
+ 
+-		if (nBufLen < uchLen)
++		nPos = nEnd ? nEnd : nRead;
++		if (nPos + sizeof (TDNSQueryTrailer) > nBufLen)
+ 		{
+ 			return -1;
+ 		}
+ 
+-		char Buffer[uchLen+1];
+-		memcpy (Buffer, pMsg, uchLen);
+-		Buffer[uchLen] = '\0';
++		u16 usType = (pBuffer[nPos] << 8) | pBuffer[nPos+1];
++		u16 usClass = ((pBuffer[nPos+2] << 8) | pBuffer[nPos+3]) & 0x7FFF;
++		nPos += sizeof (TDNSQueryTrailer);
+ 
+-		pMsg += uchLen;
+-		nBufLen -= uchLen;
+-
+-		if (!bFirst)
++		if (   strcasecmp (Name, m_HostnameWithDomain) == 0
++		    && (usType == DNS_QTYPE_A || usType == MDNS_QTYPE_ANY)
++		    && usClass == DNS_QCLASS_IN)
+ 		{
+-			Name.Append (".");
++			return 1;
+ 		}
+-
+-		Name.Append (Buffer);
+-
+-		bFirst = FALSE;
+ 	}
+ 
+-	// LOGDBG ("Query %s", Name.c_str ());
+-
+-	if (Name.Compare (m_HostnameWithDomain) != 0)
+-	{
+-		return -1;
+-	}
+-
+-	const TDNSQueryTrailer *pTrailer = reinterpret_cast<const TDNSQueryTrailer *> (pMsg);
+-	if (   nBufLen < sizeof *pTrailer
+-	    || (   pTrailer->nQType != BE (DNS_QTYPE_A)
+-	        && pTrailer->nQType != BE (MDNS_QTYPE_ANY))
+-	    || pTrailer->nQClass != BE (DNS_QCLASS_IN))
+-	{
+-		return -1;
+-	}
+-
+-	return 1;
++	return -1;
+ }
+ 
+ int CmDNSDaemon::ParseResponse (const u8 *pBuffer, size_t nBufLen, CIPAddress *pIPAddress)
