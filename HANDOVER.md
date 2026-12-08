@@ -6,7 +6,7 @@ The full map of the instrument (hardware, threads, machines, MIDI, storage, rule
 
 - Work is on `main` (`bsp-and-storage` is behind it). Build from `main`.
 - Desktop simulator and Pi kernel both build. `dist/sdcard/kernel8.img` holds the latest Pi build.
-- The web editor and library (below) are built and tested on the desktop, not yet on the norns.
+- The web editor and library are on the norns (2026-12-08): the page, API and library answer in about 15 ms over WiFi and an edit round-trips; the user has not tried the page by hand yet. The norns' address is now 192.168.0.90.
 - Tested on the norns (2026-12-07): recording (TAKE and LOOP AUTO), WiFi, drumbox.local, the web player and firmware upload. The card is one FAT32 partition.
 - Tested on the norns (2026-12-06): BeatStep Pro control, storage, clock forwarding and the master volume. The user confirmed all the 2026-12-06 features below on the hardware too, including the drum map, demo set and projects.
 
@@ -24,6 +24,8 @@ Two pieces of work, **neither tested on the norns yet**:
 ## 2026-12-07: drumbox.local fix
 
 On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Installed over WiFi with the page's firmware upload and **confirmed on the norns**: `drumbox.local` resolves from the Mac and the page opens. (The firmware update itself works too.) The page's version line still showed the 2026-12-06 build date, because only Circle changed and the file holding the date was not recompiled.
+
+**2026-12-08, AAAA follow-up:** a lookup that also asks for IPv6 (curl, `getaddrinfo` without a family) waited 5 s for an AAAA answer that never came; browsers cache the name, so the page was fine. `scripts/patches/circle-mdns2-aaaa.patch` (applied after the first) answers AAAA questions too, with the A record plus an NSEC record saying the name has only an A record (RFC 6762 6.1). Built; not yet confirmed on the norns. To check: `curl -w '%{time_namelookup}' http://drumbox.local/` should be well under a second.
 
 ## 2026-12-07: recording fixes, and a firmware that would not start
 

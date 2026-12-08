@@ -1,0 +1,49 @@
+--- a/lib/net/mdnsdaemon.cpp	2026-12-08 21:36:06
++++ b/lib/net/mdnsdaemon.cpp	2026-12-08 21:36:06
+@@ -64,6 +64,8 @@
+ {
+ 	unsigned short nQType;
+ #define DNS_QTYPE_A		1
++#define DNS_QTYPE_AAAA		28
++#define DNS_QTYPE_NSEC		47
+ #define MDNS_QTYPE_ANY		255
+ 	unsigned short nQClass;
+ #define DNS_QCLASS_IN		1
+@@ -335,6 +337,26 @@
+ 		m_pNet->GetConfig ()->GetIPAddress ()->CopyTo (pTrailer->RData);
+ 
+ 		pMsg += sizeof *pTrailer;
++
++		// drumbox patch: an NSEC record saying the name has only an A record
++		// (RFC 6762 6.1), so a host asking for AAAA stops waiting at once
++		// instead of timing out after 5 seconds.
++		static const u8 NSEC[] =
++		{
++			0xC0, 0x0C,			// name: the one at offset 12
++			0x00, DNS_QTYPE_NSEC,
++			0x80, DNS_QCLASS_IN,		// cache flush, IN
++			0x00, 0x00, 0x00, DNS_TTL_DEFAULT,
++			0x00, 0x05,			// RDATA length
++			0xC0, 0x0C,			// next domain name: ours
++			0x00, 0x01, 0x40		// window 0, 1 byte: type A
++		};
++		if ((int) sizeof NSEC <= DNS_MAX_MESSAGE_SIZE-(pMsg-Buffer))
++		{
++			memcpy (pMsg, NSEC, sizeof NSEC);
++			pMsg += sizeof NSEC;
++			pDNSHeader->nANCount = BE (2);
++		}
+ 	}
+ 
+ 	int nSize = pMsg - Buffer;
+@@ -468,7 +490,9 @@
+ 		nPos += sizeof (TDNSQueryTrailer);
+ 
+ 		if (   strcasecmp (Name, m_HostnameWithDomain) == 0
+-		    && (usType == DNS_QTYPE_A || usType == MDNS_QTYPE_ANY)
++		    && (   usType == DNS_QTYPE_A
++			|| usType == DNS_QTYPE_AAAA
++			|| usType == MDNS_QTYPE_ANY)
+ 		    && usClass == DNS_QCLASS_IN)
+ 		{
+ 			return 1;
