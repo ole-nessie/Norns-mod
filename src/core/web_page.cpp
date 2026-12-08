@@ -41,11 +41,13 @@ tr.empty td.nm{color:#555}.fac{color:#888;font-size:12px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fc6;color:#111;padding:8px 16px;
   border-radius:20px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.show{opacity:1}
+.oled{background:#000;border-radius:8px;padding:10px;margin:12px 0 4px;max-width:532px;border:1px solid #2a2a2a}
+.oled canvas{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated}
 </style>)CSS";
 
 extern const char kEditorScript[] =
     R"JS(<script>
-const ED={meta:null,st:null,v:-1,lib:-1,libd:null,ch:0,key:'',busy:{},q:[],running:false,lastPoll:0,
+const ED={sv:-1,img:null,meta:null,st:null,v:-1,lib:-1,libd:null,ch:0,key:'',busy:{},q:[],running:false,lastPoll:0,
   noticeId:null,target:0,kitFilter:'',online:true};
 const el=(t,a,...k)=>{const e=document.createElement(t);for(const x in a||{}){if(x=='class')e.className=a[x];
   else if(x.startsWith('on'))e[x]=a[x];else e.setAttribute(x,a[x])}for(const c of k)if(c!=null)e.append(c);return e};
@@ -78,11 +80,23 @@ async function poll(){
     try{const r=await fetch('/api/state?v='+ED.v+'&lib='+ED.lib);
       if(r.status==200){const s=await r.json();ED.v=s.v;if(s.lib){ED.lib=s.lib.v;ED.libd=s.lib;ED.libDirty=true}
         ED.st=s;ED.online=true;render()}
-      else if(r.status==204)ED.online=true}
+      else if(r.status==204)ED.online=true;
+      if((location.hash||'#edit')=='#edit')await screen()}
     catch(e){ED.online=false;status()}
     ED.running=false;if(ED.q.length)pump();
   }
   setTimeout(poll,250);
+}
+// The norns OLED: 128x64, 16 levels, two pixels a byte after a 4-byte version.
+async function screen(){
+  const r=await fetch('/api/screen?v='+ED.sv);if(r.status!=200)return;
+  const b=new Uint8Array(await r.arrayBuffer());if(b.length<4+4096)return;
+  ED.sv=b[0]|b[1]<<8|b[2]<<16|(b[3]<<24>>>0);
+  const cv=g('oled'),cx=cv.getContext('2d');if(!ED.img)ED.img=cx.createImageData(128,64);
+  const d=ED.img.data;
+  for(let i=0;i<8192;i++){const by=b[4+(i>>1)],lv=i&1?by&15:by>>4,v=lv?Math.round(40+215*Math.pow(lv/15,0.8)):0;
+    d[i*4]=v;d[i*4+1]=v;d[i*4+2]=v;d[i*4+3]=255}
+  cx.putImageData(ED.img,0,0);
 }
 function status(){
   const s=ED.st;let t=ED.online?'':'Not connected. Retrying... ';

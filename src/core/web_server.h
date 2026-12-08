@@ -54,6 +54,7 @@ private:
     void api(WebConnection& c);
     void meta(WebConnection& c);
     void state(WebConnection& c);
+    void screen(WebConnection& c);
     void op(WebConnection& c);
     void projectDownload(WebConnection& c, int slot);
     void projectUpload(WebConnection& c, int slot);

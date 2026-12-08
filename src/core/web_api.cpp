@@ -139,6 +139,8 @@ void WebServer::api(WebConnection& c) {
         meta(c);
     } else if (get && strcmp(route, "state") == 0) {
         state(c);
+    } else if (get && strcmp(route, "screen") == 0) {
+        screen(c);
     } else if (put && strcmp(route, "op") == 0) {
         op(c);
     } else if (strncmp(route, "proj/", 5) == 0 && (get || put)) {
@@ -238,6 +240,29 @@ void WebServer::meta(WebConnection& c) {
         out << "]}";
     }
     out << "]}";
+}
+
+// The OLED picture: 4 bytes of version (little endian), then 128x64 pixels
+// packed two per byte, high nibble first. 204 when `v` is still current.
+void WebServer::screen(WebConnection& c) {
+    static uint8_t frame[4 + WebBridge::kScreenBytes];
+    uint32_t version = 0;
+    if (!bridge_->readScreen(frame + 4, version)) {
+        reply(c, 503, "Starting");
+        return;
+    }
+    Out out(c);
+    if (queryNumber("v", -1) == static_cast<long>(version)) {
+        out << "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+        return;
+    }
+    for (int i = 0; i < 4; ++i) frame[i] = static_cast<uint8_t>(version >> (8 * i));
+    out << "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\n"
+           "Connection: close\r\nContent-Length: ";
+    out.num(static_cast<long>(sizeof frame));
+    out << "\r\n\r\n";
+    out.flush();
+    c.send(frame, sizeof frame);
 }
 
 void WebServer::state(WebConnection& c) {

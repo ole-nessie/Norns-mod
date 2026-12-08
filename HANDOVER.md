@@ -51,6 +51,10 @@ The drumbox.local page has tabs: **Edit**, **Library**, Recordings, Firmware.
 - Uploaded projects go to `proj_up.bin` first and are checked before they replace a slot.
 - Tested on the desktop: every op through curl, the page in a browser (desktop and phone width), `testWebEditor` in core_tests. Kernel ends at 0x298BC0 (limit 0x480000).
 
+## 2026-12-08: the norns screen on the page (not yet on the norns)
+
+The Edit tab shows a copy of the OLED above the editor. Wherever the OLED is redrawn (kernel.cpp, desktop main.cpp) the canvas also goes to `WebBridge::showScreen`, which packs it to 4 KB (two pixels a byte) and bumps a version only when the picture changed. `GET /api/screen?v=N` gives 204 or the version (4 bytes LE) plus the 4 KB; the page fetches it after each state poll (250 ms) while Edit is open. The desktop now draws the canvas even with `--no-display`, so the page has a picture. Tested on the desktop (follows edits; `testWebEditor` covers the packing); Kernel ends at 0x29B050.
+
 ## Test on the norns
 
 First run `scripts/setup-pi.sh` (rebuilds Circle with WiFi), `scripts/build-pi.sh`, and copy **all** of `dist/sdcard/` (now with a `firmware/` folder and `wpa_supplicant.conf.example`).
@@ -64,7 +68,7 @@ The BeatStep Pro template needs the DRUMS-session entries first (MCC, channel 16
 5. RECORD, LOOP, AUTO with the DEMO pattern: LENGTH shows the bars after two loops; the file loops cleanly in a DAW.
 6. Clock forwarding to the BeatStep Pro stays steady while a take with stems is written.
 7. NETWORK: put `wpa_supplicant.conf` on the card, set WIFI, restart: NETWORK shows UP and an address; drumbox.local opens from a Mac; download a take; delete one; audio stays clean while downloading. Also try CABLE.
-8. Web editor: move sliders on the Edit tab while a pattern plays (listen for clicks, check CPU); turn a norns knob and watch the page follow; save, rename, load a set and a kit from Library; download a project and upload it into another slot.
+8. Web editor: the screen copy on the Edit tab follows the norns (menus, notices, the record page); move sliders on the Edit tab while a pattern plays (listen for clicks, check CPU); turn a norns knob and watch the page follow; save, rename, load a set and a kit from Library; download a project and upload it into another slot.
 9. Firmware: upload this same `kernel8.img` from the page, K3: it restarts into it and `kernel8.old` is on the card.
 
 ## Open issues and next steps

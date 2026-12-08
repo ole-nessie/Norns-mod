@@ -28,7 +28,7 @@ The synth is a sound module. It follows notes and control-change messages. It do
 | `src/core/recorder.*` | WAV recording: ring, writer, loop detector, REC logic. |
 | `src/core/web_server.*` | The drumbox.local page: HTTP, recordings (list, download, delete, player), firmware upload. |
 | `src/core/web_api.cpp`, `src/core/web_page.*` | The page's editor and library: JSON API (`/api/meta`, `/api/state`, `/api/op`, `/api/proj/N`) and its script. |
-| `src/core/web_bridge.*`, `src/core/ui/web_ops.cpp` | Edits from the page: a queue of ops into the console's loop, and a snapshot back to the page. |
+| `src/core/web_bridge.*`, `src/core/ui/web_ops.cpp` | Edits from the page: a queue of ops into the console's loop, and a snapshot (and the OLED picture) back to the page. |
 | `src/pi/net_service.*` | Pi network (WiFi or cable), mDNS, web task, recorder task, firmware swap. |
 | `docs/beatstep-pro-setup.md` | Arturia MIDI Control Center template, and how the Octatrack sits next to it. |
 

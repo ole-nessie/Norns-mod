@@ -5,6 +5,7 @@
 #include "midi.h"
 #include "preset.h"
 
+class Canvas;
 class MachinePool;
 
 // Between the web page and the main loop. The web side (a task on the Pi, a
@@ -88,15 +89,26 @@ public:
     void setPool(MachinePool* pool) { pool_ = pool; }
     MachinePool* pool() const { return pool_; }
 
+    // The OLED picture: 128x64, two pixels per byte (high nibble first, 0-15).
+    static constexpr int kScreenBytes = 128 * 64 / 2;
+    // A consistent copy and its version (bumped when the picture changes).
+    // False before the first picture.
+    bool readScreen(uint8_t* out, uint32_t& version) const;
+
     // Main loop.
     bool pop(WebOp& op) { return ops_.pop(op); }
     void publish(const WebSnapshot& snapshot);
+    // Call wherever the OLED is redrawn.
+    void showScreen(const Canvas& canvas);
 
 private:
     SpscQueue<WebOp, 128> ops_;
     WebSnapshot snapshot_;
     uint32_t generation_ = 0;  // odd while publish() writes
     MachinePool* pool_ = nullptr;
+    uint8_t screen_[kScreenBytes] = {};
+    uint32_t screenGeneration_ = 0;  // odd while showScreen() writes
+    uint32_t screenVersion_ = 0;
 };
 
 // "my set!" -> "MY SET": upper case, the norns name glyphs, at most 8 characters.

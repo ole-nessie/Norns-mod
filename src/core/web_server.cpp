@@ -322,7 +322,7 @@ void WebServer::page(WebConnection& c) {
     }
     out << "<main>";
     if (bridge_) {
-        out << "<section id=\"t-edit\"><div id=\"edit\"><p class=\"empty\">Loading...</p></div></section>"
+        out << "<section id=\"t-edit\"><div class=\"oled\"><canvas id=\"oled\" width=\"128\" height=\"64\"></canvas></div><div id=\"edit\"><p class=\"empty\">Loading...</p></div></section>"
                "<section id=\"t-lib\" hidden><div id=\"lib\"><p class=\"empty\">Loading...</p></div></section>";
     }
     out << "<section id=\"t-rec\"" << (bridge_ ? " hidden" : "") << "><h2>Recordings</h2>"

@@ -273,15 +273,21 @@ int main(int argc, char** argv) {
         record.service();
         while (writer.service()) {}
         console.tick(now, midi.playing(now));
-        if (showPage && console.open()) {
+        // Drawn even without the terminal display: the web page shows it too.
+        bool redrawn = false;
+        if (console.open()) {
             menuWasOpen = true;
-            if (console.update(canvas, now)) display.show(canvas);
-        } else if (showPage) {
+            redrawn = console.update(canvas, now);
+        } else {
             if (menuWasOpen) {
                 menuWasOpen = false;
                 page.invalidate();
             }
-            if (page.update(canvas, now)) display.show(canvas);
+            redrawn = page.update(canvas, now);
+        }
+        if (redrawn) {
+            if (showPage) display.show(canvas);
+            bridge.showScreen(canvas);
         }
         std::this_thread::sleep_for(kFrameTime);
     }

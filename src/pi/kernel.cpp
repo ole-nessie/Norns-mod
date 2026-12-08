@@ -313,13 +313,19 @@ void CKernel::Run() {
             console_.tick(nowMs, clockBridge_.playing(nowMs));
             if (console_.open()) {
                 menuWasOpen = TRUE;
-                if (console_.update(canvas_, nowMs)) oled_.Show(canvas_);
+                if (console_.update(canvas_, nowMs)) {
+                    oled_.Show(canvas_);
+                    gWebBridge.showScreen(canvas_);
+                }
             } else {
                 if (menuWasOpen) {
                     menuWasOpen = FALSE;
                     page.invalidate();
                 }
-                if (page.update(canvas_, nowMs)) oled_.Show(canvas_);
+                if (page.update(canvas_, nowMs)) {
+                    oled_.Show(canvas_);
+                    gWebBridge.showScreen(canvas_);
+                }
             }
         }
         // The display transfer above is the long stretch of this loop. Clocks

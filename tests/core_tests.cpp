@@ -1206,6 +1206,25 @@ void testWebEditor() {
     expect(snap.projState[5] == kSlotEmpty && !strcmp(snap.notice, "BAD FILE"), "web: a bad upload is refused");
     op(WebOpCode::ProjClear, 5, 0, 0);
     expect(snap.projState[4] == kSlotEmpty, "web: project cleared");
+
+    // The OLED picture: packed two pixels a byte, version moves only on change.
+    static uint8_t screen[WebBridge::kScreenBytes];
+    uint32_t sv = 0;
+    expect(!bridge.readScreen(screen, sv), "web: no screen before the first draw");
+    Canvas canvas;
+    canvas.pixel(0, 0, 15);
+    canvas.pixel(1, 0, 3);
+    canvas.pixel(127, 63, 9);
+    bridge.showScreen(canvas);
+    expect(bridge.readScreen(screen, sv) && sv == 1, "web: screen published");
+    expect(screen[0] == 0xF3 && screen[WebBridge::kScreenBytes - 1] == 0x09, "web: screen packed high nibble first");
+    bridge.showScreen(canvas);
+    bridge.readScreen(screen, sv);
+    expect(sv == 1, "web: the same picture keeps its version");
+    canvas.pixel(5, 5, 1);
+    bridge.showScreen(canvas);
+    bridge.readScreen(screen, sv);
+    expect(sv == 2 && screen[(5 * 128 + 5) / 2] == 0x01, "web: a change bumps it");
 }
 
 int main() {
