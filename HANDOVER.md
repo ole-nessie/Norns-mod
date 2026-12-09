@@ -25,7 +25,7 @@ Two pieces of work, **neither tested on the norns yet**:
 
 On the norns, WiFi came up and the page opened at its address (http://192.168.0.91), but **drumbox.local did not resolve** on the Mac. The Pi answered plain mDNS queries, but Circle's responder dropped what macOS sends: the unicast-response bit in the question class, and several questions (A and AAAA, compressed names) in one message. `scripts/patches/circle-mdns.patch` rewrites `CmDNSDaemon::ParseQuery` to accept both; `setup-pi.sh` applies every `scripts/patches/circle-*.patch` once. Installed over WiFi with the page's firmware upload and **confirmed on the norns**: `drumbox.local` resolves from the Mac and the page opens. (The firmware update itself works too.) The page's version line still showed the 2026-12-06 build date, because only Circle changed and the file holding the date was not recompiled.
 
-**2026-12-08, AAAA follow-up:** a lookup that also asks for IPv6 (curl, `getaddrinfo` without a family) waited 5 s for an AAAA answer that never came; browsers cache the name, so the page was fine. `scripts/patches/circle-mdns2-aaaa.patch` (applied after the first) answers AAAA questions too, with the A record plus an NSEC record saying the name has only an A record (RFC 6762 6.1). Built; not yet confirmed on the norns. To check: `curl -w '%{time_namelookup}' http://drumbox.local/` should be well under a second.
+**2026-12-08, AAAA follow-up:** a lookup that also asks for IPv6 (curl, `getaddrinfo` without a family) waited 5 s for an AAAA answer that never came; browsers cache the name, so the page was fine. `scripts/patches/circle-mdns2-aaaa.patch` (applied after the first) answers AAAA questions too, with the A record plus an NSEC record saying the name has only an A record (RFC 6762 6.1). **Confirmed on the norns (2026-12-09):** `dns-sd -G v4v6 drumbox.local` gets the A record and an immediate No Such Record for AAAA; curl's lookup takes about 8 ms. Right after the norns restarted, the Mac failed to resolve the name at all for a while (also with the old firmware); it came back after `dns-sd -G v4 drumbox.local` asked again. If that recurs, look at how the Mac's cache treats a host that went away.
 
 ## 2026-12-07: recording fixes, and a firmware that would not start
 
@@ -51,9 +51,9 @@ The drumbox.local page has tabs: **Edit**, **Library**, Recordings, Firmware.
 - Uploaded projects go to `proj_up.bin` first and are checked before they replace a slot.
 - Tested on the desktop: every op through curl, the page in a browser (desktop and phone width), `testWebEditor` in core_tests. Kernel ends at 0x298BC0 (limit 0x480000).
 
-## 2026-12-08: the norns screen on the page (not yet on the norns)
+## 2026-12-08: the norns screen on the page (on the norns 2026-12-09)
 
-The Edit tab shows a copy of the OLED above the editor. Wherever the OLED is redrawn (kernel.cpp, desktop main.cpp) the canvas also goes to `WebBridge::showScreen`, which packs it to 4 KB (two pixels a byte) and bumps a version only when the picture changed. `GET /api/screen?v=N` gives 204 or the version (4 bytes LE) plus the 4 KB; the page fetches it after each state poll (250 ms) while Edit is open. The desktop now draws the canvas even with `--no-display`, so the page has a picture. Tested on the desktop (follows edits; `testWebEditor` covers the packing); Kernel ends at 0x29B050.
+The Edit tab shows a copy of the OLED above the editor. Wherever the OLED is redrawn (kernel.cpp, desktop main.cpp) the canvas also goes to `WebBridge::showScreen`, which packs it to 4 KB (two pixels a byte) and bumps a version only when the picture changed. `GET /api/screen?v=N` gives 204 or the version (4 bytes LE) plus the 4 KB; the page fetches it after each state poll (250 ms) while Edit is open. The desktop now draws the canvas even with `--no-display`, so the page has a picture. Tested on the desktop (follows edits; `testWebEditor` covers the packing); Kernel ends at 0x29B050. On the norns (2026-12-09) `/api/screen` answers in about 17 ms with the OLED picture; the user has not looked at the page by hand yet.
 
 ## Test on the norns
 
